@@ -1576,8 +1576,8 @@ Removing, obfuscating, or altering these credits violates the author's attributi
         ];
 
         // Build Channel Configuration: 0 = stable, 1 = unstable
-        const IS_UNSTABLE_BUILD = 1;
-        const BUILD_TYPE = "beta"; // "stable" | "beta" | "internal"
+        const IS_UNSTABLE_BUILD = 0;
+        const BUILD_TYPE = "stable"; // "stable" | "beta" | "internal"
 
         function channelBadgeHtml(bt) {
             const b = (bt || BUILD_TYPE || 'internal').toLowerCase();
@@ -1587,7 +1587,7 @@ Removing, obfuscating, or altering these credits violates the author's attributi
         }
 
         const INITIAL_DATA = {
-            version: "26.11.2-019",
+            version: "26.12-001",
             channel: IS_UNSTABLE_BUILD === 1 ? "unstable" : "stable",
             buildType: BUILD_TYPE,
             deletedItems: [],
@@ -1595,6 +1595,16 @@ Removing, obfuscating, or altering these credits violates the author's attributi
             lastUpdated: new Date().toISOString(),
             activeCourseId: "",
             changelog: [
+                {
+                    version: "26.12-001",
+                    date: "2026-12-01",
+                    changes: [
+                        "Canale Ufficiale Stabile e release mensile (26.12-001): migrazione automatica silenziosa al canale Stabile (riattivabile manualmente) e badge uniformati su macOS, Windows e HubDesk.",
+                        "Livelli e Moduli precedenti: mantenuta la selezione aperta anche durante la sincronizzazione in background o al rientro su ClassDesk.",
+                        "Voti isolati per modulo e media aggiornata in tempo reale ad ogni cifra inserita (le caselle vuote contano correttamente come 0).",
+                        "Fatturazione completa con sconto per ora o sul totale, personalizzazioni per singola lezione preservate ed esportazione PNG con mini-calendario."
+                    ]
+                },
                 {
                     version: "26.11.0-005",
                     date: "2026-11-01",
@@ -2597,6 +2607,17 @@ Removing, obfuscating, or altering these credits violates the author's attributi
                     this.state.settings = JSON.parse(JSON.stringify(INITIAL_DATA.settings));
                     migrated = true;
                 }
+                if (this.state.version !== INITIAL_DATA.version || this.state.channel !== INITIAL_DATA.channel || this.state.buildType !== INITIAL_DATA.buildType) {
+                    this.state.version = INITIAL_DATA.version;
+                    this.state.channel = INITIAL_DATA.channel;
+                    this.state.buildType = INITIAL_DATA.buildType;
+                    migrated = true;
+                }
+                if (IS_UNSTABLE_BUILD === 0 && !this.state.settings.stableChannelReset2612) {
+                    this.state.settings.includeBetaUpdates = false;
+                    this.state.settings.stableChannelReset2612 = true;
+                    migrated = true;
+                }
                 if (!this.state.settings.currency) {
                     this.state.settings.currency = "$";
                     migrated = true;
@@ -3125,6 +3146,191 @@ Removing, obfuscating, or altering these credits violates the author's attributi
                         }
                     });
                 });
+                this.migrateCourseGradesToModules(course);
+            }
+
+            migrateCourseGradesToModules(course) {
+                if (!course || !Array.isArray(course.levels)) return;
+                const allMods = [];
+                let hasUnmigratedModule = false;
+                course.levels.forEach(lvl => {
+                    (lvl.modules || []).forEach(mod => {
+                        allMods.push(mod);
+                        if (!mod.gradeConfig || typeof mod.gradeConfig !== "object") {
+                            hasUnmigratedModule = true;
+                        }
+                        if (!mod.grades || typeof mod.grades !== "object") mod.grades = {};
+                        if (!mod.rubricEvaluations || typeof mod.rubricEvaluations !== "object") mod.rubricEvaluations = {};
+                    });
+                });
+
+                const legacyCfg = course.gradeConfig || { calcMethod: "average", minPass: 6, evaluateAttendance: false, attendanceWeight: 5, attendanceMaxScore: 10, activities: [] };
+                const legacyActs = Array.isArray(legacyCfg.activities) ? legacyCfg.activities : [];
+                const legacyGrades = (course.grades && typeof course.grades === "object") ? course.grades : {};
+                const legacyEvals = (course.rubricEvaluations && typeof course.rubricEvaluations === "object") ? course.rubricEvaluations : {};
+                const hasLegacyData = legacyActs.length > 0 || Object.keys(legacyGrades).length > 0 || Object.keys(legacyEvals).length > 0;
+                if (!hasUnmigratedModule && !hasLegacyData) return;
+
+                allMods.forEach(mod => {
+                    if (!mod.gradeConfig || typeof mod.gradeConfig !== "object") {
+                        mod.gradeConfig = {
+                            calcMethod: legacyCfg.calcMethod || "average",
+                            minPass: legacyCfg.minPass !== undefined ? Number(legacyCfg.minPass) : 6,
+                            evaluateAttendance: mod.evaluateAttendance !== undefined ? !!mod.evaluateAttendance : !!legacyCfg.evaluateAttendance,
+                            attendanceWeight: mod.attendanceWeight !== undefined ? Number(mod.attendanceWeight) : (legacyCfg.attendanceWeight !== undefined ? Number(legacyCfg.attendanceWeight) : 5),
+                            attendanceMaxScore: mod.attendanceMaxScore !== undefined ? Number(mod.attendanceMaxScore) : (legacyCfg.attendanceMaxScore !== undefined ? Number(legacyCfg.attendanceMaxScore) : 10),
+                            activities: []
+                        };
+                    } else if (!Array.isArray(mod.gradeConfig.activities)) {
+                        mod.gradeConfig.activities = [];
+                    }
+                });
+
+                if (allMods.length > 0 && legacyActs.length > 0) {
+                    legacyActs.forEach(act => {
+                        let chosen = null;
+                        if (allMods.length === 1) {
+                            chosen = allMods[0];
+                        } else if (act.startDate || act.endDate) {
+                            const aStart = String(act.startDate || act.endDate).slice(0, 10);
+                            const aEnd = String(act.endDate || act.startDate).slice(0, 10);
+                            let bestHits = 0;
+                            allMods.forEach(m => {
+                                const isoDates = (m.dates || []).map(d => String(d).slice(0, 10));
+                                const hits = isoDates.filter(d => d >= aStart && d <= aEnd).length;
+                                if (hits > bestHits) {
+                                    bestHits = hits;
+                                    chosen = m;
+                                }
+                            });
+                            if (!chosen) {
+                                for (const m of allMods) {
+                                    const sorted = (m.dates || []).map(d => String(d).slice(0, 10)).sort();
+                                    if (sorted.length && aStart <= sorted[sorted.length - 1] && aEnd >= sorted[0]) {
+                                        chosen = m;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+
+                        if (!chosen && act.createdAt && String(act.createdAt).length >= 10) {
+                            const cDate = String(act.createdAt).slice(0, 10);
+                            for (const m of allMods) {
+                                const sorted = (m.dates || []).map(d => String(d).slice(0, 10)).sort();
+                                if (sorted.length && cDate >= sorted[0] && cDate <= sorted[sorted.length - 1]) {
+                                    chosen = m;
+                                    break;
+                                }
+                            }
+                        }
+
+                        if (!chosen) {
+                            const gradedSids = Object.keys(legacyGrades).filter(sid => legacyGrades[sid] && legacyGrades[sid][act.id] !== undefined && legacyGrades[sid][act.id] !== "");
+                            if (gradedSids.length > 0) {
+                                let bestCount = 0;
+                                allMods.forEach(m => {
+                                    const enrolled = new Set(m.studentIds || []);
+                                    const cnt = gradedSids.filter(sid => enrolled.has(sid)).length;
+                                    if (cnt > bestCount) {
+                                        bestCount = cnt;
+                                        chosen = m;
+                                    }
+                                });
+                            }
+                        }
+
+                        const target = chosen || allMods[0];
+                        if (!target.gradeConfig.activities.some(a => a.id === act.id)) {
+                            target.gradeConfig.activities.push(act);
+                        }
+                        Object.keys(legacyGrades).forEach(sid => {
+                            const gVal = legacyGrades[sid]?.[act.id];
+                            if (gVal !== undefined && gVal !== null && gVal !== "") {
+                                if (!target.grades[sid]) target.grades[sid] = {};
+                                target.grades[sid][act.id] = gVal;
+                            }
+                        });
+                        const suffix = `_${act.id}`;
+                        Object.keys(legacyEvals).forEach(rKey => {
+                            if (rKey.endsWith(suffix)) {
+                                target.rubricEvaluations[rKey] = legacyEvals[rKey];
+                            }
+                        });
+                    });
+                }
+
+                if (course.gradeConfig) course.gradeConfig.activities = [];
+                course.grades = {};
+                course.rubricEvaluations = {};
+            }
+
+            getEffectiveGradeConfig(course, moduleObj = null) {
+                if (!course) return { calcMethod: "average", minPass: 6, evaluateAttendance: false, attendanceWeight: 5, attendanceMaxScore: 10, activities: [] };
+                const mod = moduleObj || this.getActiveSection(course);
+                if (mod) {
+                    this.migrateCourseGradesToModules(course);
+                    if (!mod.gradeConfig || typeof mod.gradeConfig !== "object") {
+                        const base = course.gradeConfig || {};
+                        mod.gradeConfig = {
+                            calcMethod: base.calcMethod || "average",
+                            minPass: base.minPass !== undefined ? Number(base.minPass) : 6,
+                            evaluateAttendance: mod.evaluateAttendance !== undefined ? !!mod.evaluateAttendance : !!base.evaluateAttendance,
+                            attendanceWeight: mod.attendanceWeight !== undefined ? Number(mod.attendanceWeight) : (base.attendanceWeight !== undefined ? Number(base.attendanceWeight) : 5),
+                            attendanceMaxScore: mod.attendanceMaxScore !== undefined ? Number(mod.attendanceMaxScore) : (base.attendanceMaxScore !== undefined ? Number(base.attendanceMaxScore) : 10),
+                            activities: []
+                        };
+                    }
+                    if (!Array.isArray(mod.gradeConfig.activities)) mod.gradeConfig.activities = [];
+                    if (!mod.grades || typeof mod.grades !== "object") mod.grades = {};
+                    if (!mod.rubricEvaluations || typeof mod.rubricEvaluations !== "object") mod.rubricEvaluations = {};
+                    return mod.gradeConfig;
+                }
+                if (!course.gradeConfig) {
+                    course.gradeConfig = { calcMethod: "average", minPass: 6, evaluateAttendance: false, attendanceWeight: 5, attendanceMaxScore: 10, activities: [] };
+                }
+                return course.gradeConfig;
+            }
+
+            getPreviousModuleWithActivities(course, excludeModId) {
+                if (!course || !Array.isArray(course.levels)) return null;
+                const allMods = [];
+                course.levels.forEach(lvl => (lvl.modules || []).forEach(m => allMods.push(m)));
+                const curIdx = allMods.findIndex(m => m.id === excludeModId);
+                if (curIdx > 0) {
+                    for (let i = curIdx - 1; i >= 0; i--) {
+                        const m = allMods[i];
+                        if ((m.gradeConfig?.activities || []).length > 0) return m;
+                    }
+                }
+                for (let i = allMods.length - 1; i >= 0; i--) {
+                    const m = allMods[i];
+                    if (m.id !== excludeModId && (m.gradeConfig?.activities || []).length > 0) return m;
+                }
+                return null;
+            }
+
+            importActivitiesFromPreviousModule() {
+                const course = this.getActiveCourse();
+                const mod = this.getActiveSection(course);
+                if (!course || !mod || this.guardNotReadOnly(course)) return;
+                const srcMod = this.getPreviousModuleWithActivities(course, mod.id);
+                if (!srcMod || !srcMod.gradeConfig?.activities?.length) return;
+                this.recordUndoSnapshot();
+                const targetCfg = this.getEffectiveGradeConfig(course, mod);
+                srcMod.gradeConfig.activities.forEach(act => {
+                    const copy = JSON.parse(JSON.stringify(act));
+                    copy.id = "act-" + Math.random().toString(36).substr(2, 6);
+                    copy.startDate = "";
+                    copy.endDate = "";
+                    copy.createdAt = new Date().toISOString();
+                    targetCfg.activities.push(copy);
+                });
+                targetCfg.calcMethod = srcMod.gradeConfig.calcMethod || targetCfg.calcMethod;
+                targetCfg.minPass = srcMod.gradeConfig.minPass !== undefined ? srcMod.gradeConfig.minPass : targetCfg.minPass;
+                this.persist();
+                this.renderMainView();
+                this.showToast(`Attività importate da ${srcMod.name} (senza voti)`, "success");
             }
 
             selectLatestLevelAndModule(course) {
@@ -3139,6 +3345,26 @@ Removing, obfuscating, or altering these credits violates the author's attributi
                         const lastMod = mods[mods.length - 1];
                         this.activeModuleByLevel[`${course.id}_${lastLvl.id}`] = lastMod.id;
                     }
+                }
+            }
+
+            ensureValidLevelAndModule(course) {
+                if (!course) return;
+                this.syncCourseLevelsAndSections(course);
+                const levels = course.levels || [];
+                if (levels.length === 0) return;
+                const existingLvlId = this.activeLevelByCourse[course.id];
+                let chosenLvl = levels.find(l => l.id === existingLvlId);
+                if (!chosenLvl) {
+                    chosenLvl = levels[levels.length - 1];
+                    this.activeLevelByCourse[course.id] = chosenLvl.id;
+                }
+                const mods = chosenLvl.modules || [];
+                if (mods.length === 0) return;
+                const modKey = `${course.id}_${chosenLvl.id}`;
+                const existingModId = this.activeModuleByLevel[modKey];
+                if (!mods.some(m => m.id === existingModId)) {
+                    this.activeModuleByLevel[modKey] = mods[mods.length - 1].id;
                 }
             }
 
@@ -3178,7 +3404,7 @@ Removing, obfuscating, or altering these credits violates the author's attributi
                 this.selectedBillingCourseId = null;
                 this.selectedBillingModuleId = null;
                 this.attendanceDateEditMode = false;
-                this.selectLatestLevelAndModule(course);
+                this.ensureValidLevelAndModule(course);
                 this.currentTab = "attendance";
                 this.renderAll();
                 this.showToast(`Aperto corso archiviato: ${course.name} (Sola lettura)`, "info");
@@ -3719,11 +3945,11 @@ Removing, obfuscating, or altering these credits violates the author's attributi
                         }
                     }
                     this.ensureDataMigration();
-                    if (!this.state.activeCourseId || !this.state.courses.some(c => c.id === this.state.activeCourseId && !c.archived)) {
+                    if (!this.state.activeCourseId || !this.state.courses.some(c => c.id === this.state.activeCourseId && this.isCourseInspectable(c))) {
                         const firstActive = this.state.courses.find(c => !c.archived);
                         this.state.activeCourseId = firstActive ? firstActive.id : "";
                     }
-                    this.state.courses.forEach(c => this.selectLatestLevelAndModule(c));
+                    this.state.courses.forEach(c => this.ensureValidLevelAndModule(c));
                     await this.persist();
                     // What we hold now is in sync with the records: remember the hashes (also after normalisation).
                     const nowHashes = await this.suiteHashes(this.suiteLocalValues());
@@ -4309,7 +4535,7 @@ Removing, obfuscating, or altering these credits violates the author's attributi
                 this.selectedBillingCourseId = null;
                 this.selectedBillingModuleId = null;
                 this.attendanceDateEditMode = false;
-                this.selectLatestLevelAndModule(course);
+                this.ensureValidLevelAndModule(course);
                 if (targetTab) this.currentTab = targetTab;
                 else if (this.currentTab === "home") this.currentTab = "attendance";
                 this.persist();
@@ -5135,7 +5361,8 @@ Removing, obfuscating, or altering these credits violates the author's attributi
                 if (mod && mod.attendanceMaxScore !== undefined) {
                     return Math.max(1, parseFloat(mod.attendanceMaxScore) || 10);
                 }
-                return Math.max(1, parseFloat(course.gradeConfig?.attendanceMaxScore) || 10);
+                const cfg = this.getEffectiveGradeConfig(course, mod);
+                return Math.max(1, parseFloat(cfg?.attendanceMaxScore) || 10);
             }
 
             getLessonDurationHoursForSlot(course, mod, slotKey) {
@@ -5188,7 +5415,8 @@ Removing, obfuscating, or altering these credits violates the author's attributi
                 if (mod && mod.evaluateAttendance !== undefined) {
                     return !!mod.evaluateAttendance;
                 }
-                return !!course.gradeConfig?.evaluateAttendance;
+                const cfg = this.getEffectiveGradeConfig(course, mod);
+                return !!cfg?.evaluateAttendance;
             }
 
             getAttendanceWeight(course, moduleObj = null) {
@@ -5197,21 +5425,23 @@ Removing, obfuscating, or altering these credits violates the author's attributi
                 if (mod && mod.attendanceWeight !== undefined) {
                     return Math.max(0, parseFloat(mod.attendanceWeight) || 0);
                 }
-                return Math.max(0, parseFloat(course.gradeConfig?.attendanceWeight) ?? 5);
+                const cfg = this.getEffectiveGradeConfig(course, mod);
+                return Math.max(0, parseFloat(cfg?.attendanceWeight) ?? 5);
             }
 
             /**
              * Checks whether ALL required evaluations for a student are present:
-             * - Every activity in the course must have a numeric grade recorded for the student
+             * - Every activity in the module must have a numeric grade recorded for the student
              * - If attendance evaluation is enabled, all module lessons must be recorded for the student
              * - At least one evaluation element (activity or attendance) must exist
              */
             areAllStudentGradesPresent(course, studentId, moduleObj = null) {
-                if (!course || !course.gradeConfig) return false;
-                const cfg = course.gradeConfig;
+                if (!course) return false;
+                const mod = moduleObj || this.getActiveSection(course);
+                const cfg = this.getEffectiveGradeConfig(course, mod);
                 const acts = cfg.activities || [];
-                const evalAtt = this.isAttendanceEvaluationEnabled(course, moduleObj);
-                const stGrades = (course.grades && course.grades[studentId]) ? course.grades[studentId] : {};
+                const evalAtt = this.isAttendanceEvaluationEnabled(course, mod);
+                const stGrades = (mod?.grades && mod.grades[studentId]) ? mod.grades[studentId] : {};
 
                 if (acts.length === 0 && !evalAtt) return false;
 
@@ -5223,7 +5453,7 @@ Removing, obfuscating, or altering these credits violates the author's attributi
                 }
 
                 if (evalAtt) {
-                    const attInfo = this.getStudentAttendanceEvaluationInfo(course, studentId, moduleObj);
+                    const attInfo = this.getStudentAttendanceEvaluationInfo(course, studentId, mod);
                     if (!attInfo.isComplete) return false;
                 }
 
@@ -5234,12 +5464,12 @@ Removing, obfuscating, or altering these credits violates the author's attributi
                 const course = this.getActiveCourse();
                 const mod = this.getActiveSection(course);
                 if (!course || this.isCourseReadOnly(course)) return;
-                if (!course.gradeConfig) course.gradeConfig = { calcMethod: "average", minPass: 6, activities: [] };
-                course.gradeConfig.evaluateAttendance = !!isChecked;
-                if (course.gradeConfig.attendanceWeight === undefined) course.gradeConfig.attendanceWeight = 5;
+                const cfg = this.getEffectiveGradeConfig(course, mod);
+                cfg.evaluateAttendance = !!isChecked;
+                if (cfg.attendanceWeight === undefined) cfg.attendanceWeight = 5;
                 if (mod) {
                     mod.evaluateAttendance = !!isChecked;
-                    if (mod.attendanceWeight === undefined) mod.attendanceWeight = course.gradeConfig.attendanceWeight || 5;
+                    if (mod.attendanceWeight === undefined) mod.attendanceWeight = cfg.attendanceWeight || 5;
                 }
                 this.persist();
                 this.renderMainView();
@@ -5250,8 +5480,8 @@ Removing, obfuscating, or altering these credits violates the author's attributi
                 const mod = this.getActiveSection(course);
                 if (!course || this.isCourseReadOnly(course)) return;
                 const num = Math.min(100, Math.max(0, parseFloat(val) || 0));
-                if (!course.gradeConfig) course.gradeConfig = { calcMethod: "average", minPass: 6, activities: [] };
-                course.gradeConfig.attendanceWeight = num;
+                const cfg = this.getEffectiveGradeConfig(course, mod);
+                cfg.attendanceWeight = num;
                 if (mod) mod.attendanceWeight = num;
                 this.persist();
                 this.renderMainView();
@@ -5300,9 +5530,9 @@ Removing, obfuscating, or altering these credits violates the author's attributi
                 if (!course || this.isCourseReadOnly(course)) return;
                 const maxScore = Math.max(1, parseFloat(document.getElementById("attMaxScoreModalInput")?.value) || 10);
                 const weight = Math.min(100, Math.max(0, parseFloat(document.getElementById("attWeightModalInput")?.value) || 0));
-                if (!course.gradeConfig) course.gradeConfig = { calcMethod: "average", minPass: 6, activities: [] };
-                course.gradeConfig.attendanceMaxScore = maxScore;
-                course.gradeConfig.attendanceWeight = weight;
+                const cfg = this.getEffectiveGradeConfig(course, mod);
+                cfg.attendanceMaxScore = maxScore;
+                cfg.attendanceWeight = weight;
                 if (mod) {
                     mod.attendanceMaxScore = maxScore;
                     mod.attendanceWeight = weight;
@@ -5328,19 +5558,25 @@ Removing, obfuscating, or altering these credits violates the author's attributi
                 const isReadOnly = this.isCourseReadOnly(course);
                 const activeSection = this.getActiveSection(course);
                 const modStudents = this.getModuleStudents(course, activeSection);
-                if (!course.gradeConfig) {
-                    course.gradeConfig = { calcMethod: "average", minPass: 6, evaluateAttendance: false, attendanceWeight: 5, activities: [] };
-                }
-                const cfg = course.gradeConfig;
+                const cfg = this.getEffectiveGradeConfig(course, activeSection);
                 const activities = cfg.activities || [];
                 const rubrics = this.state.rubrics || [];
                 const evalAtt = this.isAttendanceEvaluationEnabled(course, activeSection);
                 const attWeight = this.getAttendanceWeight(course, activeSection);
+                const prevActivitiesMod = (activities.length === 0 && !isReadOnly && activeSection)
+                    ? this.getPreviousModuleWithActivities(course, activeSection.id)
+                    : null;
 
                 container.innerHTML = `
                     <div class="space-y-5">
                         <!-- Grades Toolbar -->
                         <div class="bg-white dark:bg-navy-900 rounded-2xl border border-sky-100 dark:border-slate-800 p-3.5 shadow-xs flex flex-wrap items-center justify-end gap-2 text-xs">
+                            ${prevActivitiesMod ? `
+                                <button type="button" onclick="app.importActivitiesFromPreviousModule()" class="mr-auto px-3 py-1.5 rounded-xl border border-sky-200 dark:border-slate-700 hover:bg-sky-50 dark:hover:bg-navy-800 font-bold flex items-center gap-1.5 text-sky-700 dark:text-sky-300">
+                                    <i class="fa-solid fa-file-import"></i>
+                                    <span>Importa attività da ${this.escapeHtml(prevActivitiesMod.name)} (senza voti)</span>
+                                </button>
+                            ` : ''}
                             <select ${isReadOnly ? 'disabled' : ''} onchange="app.updateGradeConfigMethod(this.value)" class="rounded-xl border border-sky-200 dark:border-slate-700 bg-sky-50/50 dark:bg-navy-800 px-3 py-1.5 font-bold ${isReadOnly ? 'opacity-70 cursor-not-allowed' : ''}">
                                 <option value="average" ${cfg.calcMethod === 'average' ? 'selected' : ''}>${this.t("calcMethodAverage")}</option>
                                 <option value="weighted" ${cfg.calcMethod === 'weighted' ? 'selected' : ''}>${this.t("calcMethodWeighted")}</option>
@@ -5406,7 +5642,7 @@ Removing, obfuscating, or altering these credits violates the author's attributi
                                                 </td>
                                             </tr>
                                         ` : modStudents.map(st => {
-                                            const stGrades = (course.grades && course.grades[st.id]) ? course.grades[st.id] : {};
+                                            const stGrades = (activeSection?.grades && activeSection.grades[st.id]) ? activeSection.grades[st.id] : {};
                                             const avg = this.calculateStudentCourseAverage(course, st.id, activeSection);
                                             const allEvaluated = this.areAllStudentGradesPresent(course, st.id, activeSection);
                                             const passed = allEvaluated && avg !== null && avg >= (cfg.minPass || 6);
@@ -5437,10 +5673,10 @@ Removing, obfuscating, or altering these credits violates the author's attributi
                                                     <td class="sticky-col bg-white dark:bg-navy-900 px-4 py-3 font-bold border-r border-sky-100 dark:border-slate-800">
                                                         <div class="flex items-center justify-between gap-2">
                                                             <div class="flex items-center gap-2.5 min-w-0">
-                                                                ${statusIconHtml}
+                                                                <span id="grade-status-${st.id}">${statusIconHtml}</span>
                                                                 <button onclick="app.openStudentDetailModal('${st.id}')" class="hover:text-sky-600 truncate text-left">${this.escapeHtml(st.name)}</button>
                                                             </div>
-                                                            <span class="px-2.5 py-1 rounded-lg font-extrabold text-xs shrink-0 ${avgBadgeClass}" title="${this.t("finalAvgCol")}">
+                                                            <span id="grade-avg-${st.id}" class="px-2.5 py-1 rounded-lg font-extrabold text-xs shrink-0 ${avgBadgeClass}" title="${this.t("finalAvgCol")}">
                                                                 ${avg !== null ? `${avg.toFixed(2)}` : "—"}
                                                             </span>
                                                         </div>
@@ -5463,14 +5699,16 @@ Removing, obfuscating, or altering these credits violates the author's attributi
                                                     ` : ''}
                                                     ${activities.map(act => {
                                                         const val = stGrades[act.id] !== undefined ? stGrades[act.id] : "";
-                                                        const evalRecord = course.rubricEvaluations?.[`${st.id}_${act.id}`];
+                                                        const evalRecord = activeSection?.rubricEvaluations?.[`${st.id}_${act.id}`];
                                                         const rubricEnabledForAct = !!(act.useRubric && act.rubricId && rubrics.some(r => r.id === act.rubricId));
                                                         const hasVal = val !== "" && val !== null;
                                                         return `
                                                             <td class="px-3 py-2 text-center border-r border-sky-100/50 dark:border-slate-800/70">
                                                                 <div class="inline-flex items-center gap-1.5">
                                                                     <input type="text" ${isReadOnly ? 'disabled' : ''} inputmode="decimal" value="${val}" placeholder="0-10"
-                                                                        onchange="app.updateStudentGrade('${st.id}', '${act.id}', this.value)"
+                                                                        onfocus="app._gradeUndoRecorded = false"
+                                                                        oninput="app.handleLiveStudentGradeInput('${st.id}', '${act.id}', this)"
+                                                                        onblur="app.formatStudentGradeInputOnBlur('${st.id}', '${act.id}', this)"
                                                                         class="w-16 h-8 text-center rounded-xl border ${hasVal ? 'border-sky-300 dark:border-sky-600/70 bg-white dark:bg-navy-800 text-slate-900 dark:text-white shadow-2xs' : 'border-slate-200/80 dark:border-slate-700/80 bg-slate-50/60 dark:bg-navy-950/50 text-slate-700 dark:text-slate-200'} px-2 text-xs font-extrabold placeholder:text-slate-300 dark:placeholder:text-slate-600 placeholder:font-normal placeholder:text-[10px] hover:border-sky-300 dark:hover:border-slate-600 focus:bg-white dark:focus:bg-navy-900 focus:outline-none focus:ring-2 focus:ring-sky-500/30 focus:border-sky-500 transition ${isReadOnly ? 'cursor-not-allowed opacity-80' : ''}">
                                                                     ${rubricEnabledForAct ? `
                                                                         <button ${isReadOnly ? 'disabled' : `onclick="app.openStudentRubricEvaluationModal('${st.id}', '${act.id}')"`} class="w-8 h-8 rounded-xl border ${evalRecord ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs' : 'border-sky-200 dark:border-slate-700 bg-sky-50/70 dark:bg-navy-800 text-sky-700 dark:text-sky-300 hover:bg-sky-100'} flex items-center justify-center transition ${isReadOnly ? 'cursor-not-allowed opacity-75' : ''}" title="${this.t("evalWithRubricTitle")}">
@@ -5524,12 +5762,13 @@ Removing, obfuscating, or altering these credits violates the author's attributi
                     return;
                 }
                 const isReadOnly = this.isCourseReadOnly(course);
-                if (!course.gradeConfig) {
-                    course.gradeConfig = { calcMethod: "average", minPass: 6, evaluateAttendance: false, attendanceWeight: 5, activities: [] };
-                }
-                const cfg = course.gradeConfig;
+                const activeSection = this.getActiveSection(course);
+                const cfg = this.getEffectiveGradeConfig(course, activeSection);
                 const activities = cfg.activities || [];
                 const rubrics = this.state.rubrics || [];
+                const prevActivitiesMod = (activities.length === 0 && !isReadOnly && activeSection)
+                    ? this.getPreviousModuleWithActivities(course, activeSection.id)
+                    : null;
 
                 container.innerHTML = `
                     <div class="space-y-5">
@@ -5548,6 +5787,12 @@ Removing, obfuscating, or altering these credits violates the author's attributi
                             ${activities.length === 0 ? `
                                 <div class="p-10 rounded-2xl border border-dashed border-sky-200 dark:border-slate-700 text-center space-y-3 bg-sky-50/30 dark:bg-navy-950/40">
                                     <p class="text-xs font-bold text-slate-600 dark:text-slate-300">${this.t("noActivitiesPrompt")}</p>
+                                    ${prevActivitiesMod ? `
+                                        <button type="button" onclick="app.importActivitiesFromPreviousModule()" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs inline-flex items-center gap-1.5 shadow-2xs">
+                                            <i class="fa-solid fa-file-import"></i>
+                                            <span>Importa attività da ${this.escapeHtml(prevActivitiesMod.name)} (senza voti)</span>
+                                        </button>
+                                    ` : ''}
                                 </div>
                             ` : `
                                 <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 pt-2">
@@ -5847,16 +6092,18 @@ Removing, obfuscating, or altering these credits violates the author's attributi
             openStudentRubricEvaluationModal(studentId, activityId) {
                 const course = this.getActiveCourse();
                 if (!course || this.guardNotReadOnly(course)) return;
-                const act = (course.gradeConfig?.activities || []).find(a => a.id === activityId);
-                if (!act) return;
+                const mod = this.getActiveSection(course);
+                const cfg = this.getEffectiveGradeConfig(course, mod);
+                const act = (cfg.activities || []).find(a => a.id === activityId);
+                if (!act || !mod) return;
                 const rubric = (this.state.rubrics || []).find(r => r.id === act.rubricId) || this.state.rubrics[0];
                 if (!rubric) return;
                 const st = (this.state.studentsDirectory || []).find(s => s.id === studentId);
                 const stName = st ? `${st.firstName} ${st.lastName}`.trim() : "Studente";
 
-                if (!course.rubricEvaluations) course.rubricEvaluations = {};
+                if (!mod.rubricEvaluations) mod.rubricEvaluations = {};
                 const key = `${studentId}_${activityId}`;
-                const existingEval = course.rubricEvaluations[key] || { selections: {}, notes: "" };
+                const existingEval = mod.rubricEvaluations[key] || { selections: {}, notes: "" };
                 const selections = existingEval.selections || {};
 
                 const maxPoints = this.calculateRubricMaxPoints(rubric);
@@ -5928,36 +6175,39 @@ Removing, obfuscating, or altering these credits violates the author's attributi
 
             selectStudentRubricLevel(studentId, activityId, critId, levelId) {
                 const course = this.getActiveCourse();
-                if (!course || this.guardNotReadOnly(course)) return;
-                if (!course.rubricEvaluations) course.rubricEvaluations = {};
+                const mod = this.getActiveSection(course);
+                if (!course || !mod || this.guardNotReadOnly(course)) return;
+                if (!mod.rubricEvaluations) mod.rubricEvaluations = {};
                 const key = `${studentId}_${activityId}`;
-                if (!course.rubricEvaluations[key]) {
-                    course.rubricEvaluations[key] = { selections: {}, notes: "" };
+                if (!mod.rubricEvaluations[key]) {
+                    mod.rubricEvaluations[key] = { selections: {}, notes: "" };
                 }
                 const notesEl = document.getElementById("rubricEvalNotesInput");
-                if (notesEl) course.rubricEvaluations[key].notes = notesEl.value;
-                course.rubricEvaluations[key].selections[critId] = levelId;
+                if (notesEl) mod.rubricEvaluations[key].notes = notesEl.value;
+                mod.rubricEvaluations[key].selections[critId] = levelId;
                 this.openStudentRubricEvaluationModal(studentId, activityId);
             }
 
             saveStudentRubricEvaluation(e, studentId, activityId) {
                 if (e) e.preventDefault();
                 const course = this.getActiveCourse();
-                if (!course || this.guardNotReadOnly(course)) return;
-                const act = (course.gradeConfig?.activities || []).find(a => a.id === activityId);
+                const mod = this.getActiveSection(course);
+                if (!course || !mod || this.guardNotReadOnly(course)) return;
+                const cfg = this.getEffectiveGradeConfig(course, mod);
+                const act = (cfg.activities || []).find(a => a.id === activityId);
                 if (!act) return;
                 const rubric = (this.state.rubrics || []).find(r => r.id === act.rubricId) || this.state.rubrics[0];
                 if (!rubric) return;
 
-                if (!course.rubricEvaluations) course.rubricEvaluations = {};
+                if (!mod.rubricEvaluations) mod.rubricEvaluations = {};
                 const key = `${studentId}_${activityId}`;
-                if (!course.rubricEvaluations[key]) {
-                    course.rubricEvaluations[key] = { selections: {}, notes: "" };
+                if (!mod.rubricEvaluations[key]) {
+                    mod.rubricEvaluations[key] = { selections: {}, notes: "" };
                 }
                 const notesEl = document.getElementById("rubricEvalNotesInput");
-                if (notesEl) course.rubricEvaluations[key].notes = notesEl.value;
+                if (notesEl) mod.rubricEvaluations[key].notes = notesEl.value;
 
-                const selections = course.rubricEvaluations[key].selections || {};
+                const selections = mod.rubricEvaluations[key].selections || {};
                 const maxPoints = this.calculateRubricMaxPoints(rubric);
                 let rawPoints = 0;
                 (rubric.criteria || []).forEach(c => {
@@ -5967,9 +6217,9 @@ Removing, obfuscating, or altering these credits violates the author's attributi
                 });
                 const gradeOutOf10 = maxPoints > 0 ? Number(((rawPoints / maxPoints) * 10).toFixed(2)) : 0;
 
-                if (!course.grades) course.grades = {};
-                if (!course.grades[studentId]) course.grades[studentId] = {};
-                course.grades[studentId][activityId] = gradeOutOf10;
+                if (!mod.grades) mod.grades = {};
+                if (!mod.grades[studentId]) mod.grades[studentId] = {};
+                mod.grades[studentId][activityId] = gradeOutOf10;
 
                 this.persist();
                 this.closeModal(true);
@@ -5979,57 +6229,141 @@ Removing, obfuscating, or altering these credits violates the author's attributi
 
             updateGradeConfigMethod(method) {
                 const course = this.getActiveCourse();
+                const mod = this.getActiveSection(course);
                 if (!course || this.guardNotReadOnly(course)) return;
-                if (!course.gradeConfig) course.gradeConfig = { calcMethod: "average", minPass: 6, activities: [] };
-                course.gradeConfig.calcMethod = method === "weighted" ? "weighted" : "average";
+                const cfg = this.getEffectiveGradeConfig(course, mod);
+                cfg.calcMethod = method === "weighted" ? "weighted" : "average";
                 this.persist();
                 this.renderMainView();
             }
 
             updateGradeMinPass(val) {
                 const course = this.getActiveCourse();
+                const mod = this.getActiveSection(course);
                 if (!course || this.guardNotReadOnly(course)) return;
                 const num = Math.min(10, Math.max(1, parseFloat(String(val).replace(",", ".")) || 6));
-                if (!course.gradeConfig) course.gradeConfig = { calcMethod: "average", minPass: 6, activities: [] };
-                course.gradeConfig.minPass = num;
+                const cfg = this.getEffectiveGradeConfig(course, mod);
+                cfg.minPass = num;
                 this.persist();
                 this.renderMainView();
             }
 
             updateStudentGrade(studentId, activityId, rawVal) {
                 const course = this.getActiveCourse();
-                if (!course || this.guardNotReadOnly(course)) return;
-                if (!course.grades) course.grades = {};
-                if (!course.grades[studentId]) course.grades[studentId] = {};
+                const mod = this.getActiveSection(course);
+                if (!course || !mod || this.guardNotReadOnly(course)) return;
+                if (!mod.grades) mod.grades = {};
+                if (!mod.grades[studentId]) mod.grades[studentId] = {};
                 const str = String(rawVal ?? "").trim().replace(",", ".");
                 if (str === "") {
-                    delete course.grades[studentId][activityId];
+                    delete mod.grades[studentId][activityId];
                 } else {
                     const num = parseFloat(str);
                     if (!isNaN(num)) {
-                        course.grades[studentId][activityId] = Math.min(10, Math.max(0, Number(num.toFixed(2))));
+                        mod.grades[studentId][activityId] = Math.min(10, Math.max(0, Number(num.toFixed(2))));
                     }
                 }
                 this.persist();
                 this.renderMainView();
             }
 
+            handleLiveStudentGradeInput(studentId, activityId, inputEl) {
+                if (!inputEl) return;
+                const course = this.getActiveCourse();
+                const mod = this.getActiveSection(course);
+                if (!course || !mod || this.isCourseReadOnly(course)) return;
+
+                if (!this._gradeUndoRecorded) {
+                    this.recordUndoSnapshot();
+                    this._gradeUndoRecorded = true;
+                }
+                if (!mod.grades || typeof mod.grades !== "object") mod.grades = {};
+                if (!mod.grades[studentId] || typeof mod.grades[studentId] !== "object") mod.grades[studentId] = {};
+
+                const str = String(inputEl.value ?? "").trim().replace(",", ".");
+                if (str === "") {
+                    delete mod.grades[studentId][activityId];
+                } else {
+                    if (!/^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(str)) return;
+                    const num = parseFloat(str);
+                    if (!isNaN(num)) {
+                        mod.grades[studentId][activityId] = Math.min(10, Math.max(0, Number(num.toFixed(2))));
+                    }
+                }
+                this.persist();
+                this.refreshStudentGradeRowSummaryDOM(course, mod, studentId);
+            }
+
+            formatStudentGradeInputOnBlur(studentId, activityId, inputEl) {
+                if (!inputEl) return;
+                const course = this.getActiveCourse();
+                const mod = this.getActiveSection(course);
+                if (!course || !mod) return;
+                const g = mod.grades?.[studentId]?.[activityId];
+                inputEl.value = (g !== undefined && g !== null) ? String(g) : "";
+                this.refreshStudentGradeRowSummaryDOM(course, mod, studentId);
+            }
+
+            refreshStudentGradeRowSummaryDOM(course, mod, studentId) {
+                const cfg = this.getEffectiveGradeConfig(course, mod);
+                const avg = this.calculateStudentCourseAverage(course, studentId, mod);
+                const allEvaluated = this.areAllStudentGradesPresent(course, studentId, mod);
+                const passed = allEvaluated && avg !== null && avg >= (cfg.minPass || 6);
+
+                const statusEl = document.getElementById(`grade-status-${studentId}`);
+                if (statusEl) {
+                    let statusIconHtml = `<span class="w-6 h-6 rounded-full bg-slate-100 dark:bg-navy-800 text-slate-400 inline-flex items-center justify-center shrink-0" title="${this.t("pendingBadge")} (${this.t("pendingEvalSub")})"><i class="fa-solid fa-minus text-[10px]"></i></span>`;
+                    if (allEvaluated && avg !== null) {
+                        if (passed) {
+                            statusIconHtml = `<span class="w-6 h-6 rounded-full bg-emerald-100 dark:bg-emerald-950/80 text-emerald-600 dark:text-emerald-400 inline-flex items-center justify-center shrink-0 shadow-2xs" title="${this.t("passedBadge")} (≥ ${cfg.minPass || 6})"><i class="fa-solid fa-circle-check text-xs"></i></span>`;
+                        } else {
+                            statusIconHtml = `<span class="w-6 h-6 rounded-full bg-rose-100 dark:bg-rose-950/80 text-rose-600 dark:text-rose-400 inline-flex items-center justify-center shrink-0 shadow-2xs" title="${this.t("recoverBadge")} (< ${cfg.minPass || 6})"><i class="fa-solid fa-triangle-exclamation text-xs"></i></span>`;
+                        }
+                    }
+                    statusEl.innerHTML = statusIconHtml;
+                }
+
+                const avgEl = document.getElementById(`grade-avg-${studentId}`);
+                if (avgEl) {
+                    let avgBadgeClass = "bg-slate-100 dark:bg-navy-800 text-slate-400";
+                    if (avg !== null) {
+                        if (!allEvaluated) {
+                            avgBadgeClass = "bg-slate-100 dark:bg-navy-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700";
+                        } else if (passed) {
+                            avgBadgeClass = "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800";
+                        } else {
+                            avgBadgeClass = "bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800";
+                        }
+                    }
+                    avgEl.className = `px-2.5 py-1 rounded-lg font-extrabold text-xs shrink-0 ${avgBadgeClass}`;
+                    avgEl.textContent = avg !== null ? `${avg.toFixed(2)}` : "—";
+                }
+            }
+
             calculateStudentCourseAverage(course, studentId, moduleObj = null) {
-                if (!course || !course.gradeConfig) return null;
-                const cfg = course.gradeConfig;
+                if (!course) return null;
+                const mod = moduleObj || this.getActiveSection(course);
+                const cfg = this.getEffectiveGradeConfig(course, mod);
                 const acts = cfg.activities || [];
-                const stGrades = (course.grades && course.grades[studentId]) ? course.grades[studentId] : {};
-                const evalAtt = this.isAttendanceEvaluationEnabled(course, moduleObj);
-                const attWeight = this.getAttendanceWeight(course, moduleObj);
-                const attScore = evalAtt ? this.calculateStudentAttendanceScore(course, studentId, moduleObj) : null;
+                const stGrades = (mod?.grades && mod.grades[studentId]) ? mod.grades[studentId] : {};
+                const evalAtt = this.isAttendanceEvaluationEnabled(course, mod);
+                const attWeight = this.getAttendanceWeight(course, mod);
+                const attScore = evalAtt ? this.calculateStudentAttendanceScore(course, studentId, mod) : null;
+
+                const readScoreOrZero = (actId) => {
+                    const raw = stGrades[actId];
+                    if (raw === undefined || raw === null || raw === "") return 0;
+                    const parsed = parseFloat(String(raw).replace(",", "."));
+                    return Number.isFinite(parsed) ? parsed : 0;
+                };
 
                 if (cfg.calcMethod === "weighted") {
                     let weightedSum = 0;
                     let weightTotal = 0;
                     acts.forEach(a => {
-                        const g = parseFloat(stGrades[a.id]);
                         const w = parseFloat(a.weight) || 0;
-                        if (!isNaN(g) && w > 0) {
+                        if (w > 0) {
+                            const g = readScoreOrZero(a.id);
                             weightedSum += g * w;
                             weightTotal += w;
                         }
@@ -6041,11 +6375,7 @@ Removing, obfuscating, or altering these credits violates the author's attributi
                     if (weightTotal <= 0) return null;
                     return Number((weightedSum / weightTotal).toFixed(2));
                 } else {
-                    const vals = [];
-                    acts.forEach(a => {
-                        const g = parseFloat(stGrades[a.id]);
-                        if (!isNaN(g)) vals.push(g);
-                    });
+                    const vals = acts.map(a => readScoreOrZero(a.id));
                     if (evalAtt && attScore !== null) {
                         if (attWeight > 0 && vals.length > 0) {
                             const actAvg = vals.reduce((s, v) => s + v, 0) / vals.length;
@@ -6066,7 +6396,8 @@ Removing, obfuscating, or altering these credits violates the author's attributi
                 }
                 const course = this.getActiveCourse();
                 if (!course) return;
-                const acts = course.gradeConfig?.activities || [];
+                const mod = this.getActiveSection(course);
+                const acts = this.getEffectiveGradeConfig(course, mod).activities || [];
                 const act = acts.find(a => a.id === activityId);
                 if (!act) {
                     this.openActivityEditorModal(null);
@@ -6165,7 +6496,8 @@ Removing, obfuscating, or altering these credits violates the author's attributi
             openActivityEditorModal(activityId = null) {
                 const course = this.getActiveCourse();
                 if (!course || this.guardNotReadOnly(course)) return;
-                const acts = course.gradeConfig?.activities || [];
+                const mod = this.getActiveSection(course);
+                const acts = this.getEffectiveGradeConfig(course, mod).activities || [];
                 const act = activityId ? acts.find(a => a.id === activityId) : null;
                 const rubrics = this.state.rubrics || [];
                 const useRubric = act ? !!act.useRubric : false;
@@ -6286,8 +6618,9 @@ Removing, obfuscating, or altering these credits violates the author's attributi
             saveActivity(e, activityId = null) {
                 if (e) e.preventDefault();
                 const course = this.getActiveCourse();
-                if (!course || this.guardNotReadOnly(course)) return;
-                if (!course.gradeConfig) course.gradeConfig = { calcMethod: "average", minPass: 6, activities: [] };
+                const mod = this.getActiveSection(course);
+                if (!course || !mod || this.guardNotReadOnly(course)) return;
+                const cfg = this.getEffectiveGradeConfig(course, mod);
                 const name = document.getElementById("actNameInput")?.value.trim();
                 if (!name) return;
                 const useRubric = !!document.getElementById("actUseRubricInput")?.checked;
@@ -6309,12 +6642,12 @@ Removing, obfuscating, or altering these credits violates the author's attributi
                     createdAt: new Date().toISOString()
                 };
 
-                const idx = course.gradeConfig.activities.findIndex(a => a.id === activityId);
+                const idx = cfg.activities.findIndex(a => a.id === activityId);
                 if (idx >= 0) {
-                    payload.createdAt = course.gradeConfig.activities[idx].createdAt || payload.createdAt;
-                    course.gradeConfig.activities[idx] = payload;
+                    payload.createdAt = cfg.activities[idx].createdAt || payload.createdAt;
+                    cfg.activities[idx] = payload;
                 } else {
-                    course.gradeConfig.activities.push(payload);
+                    cfg.activities.push(payload);
                 }
                 this.persist();
                 this.closeModal(true);
@@ -6432,8 +6765,18 @@ Removing, obfuscating, or altering these credits violates the author's attributi
                     } else if (item.itemType === "activity") {
                         const course = this.state.courses.find(c => c.id === item.courseId) || this.getActiveCourse();
                         if (course) {
-                            if (!course.gradeConfig) course.gradeConfig = { calcMethod: "average", minPass: 6, activities: [] };
-                            course.gradeConfig.activities.push(data);
+                            let targetMod = null;
+                            if (item.sectionId) {
+                                for (const l of (course.levels || [])) {
+                                    const found = (l.modules || []).find(m => m.id === item.sectionId);
+                                    if (found) { targetMod = found; break; }
+                                }
+                            }
+                            if (!targetMod) targetMod = this.getActiveSection(course);
+                            const cfg = this.getEffectiveGradeConfig(course, targetMod);
+                            if (!cfg.activities.some(a => a.id === data.id)) {
+                                cfg.activities.push(data);
+                            }
                         }
                     } else if (item.itemType === "rubric") {
                         this.state.rubrics.push(data);
@@ -6545,11 +6888,27 @@ Removing, obfuscating, or altering these credits violates the author's attributi
 
             deleteActivity(activityId) {
                 const course = this.getActiveCourse();
-                if (!course || !course.gradeConfig || this.guardNotReadOnly(course)) return;
-                const act = (course.gradeConfig.activities || []).find(a => a.id === activityId);
-                if (act) {
-                    this.moveToTrash("activity", act.name, course.name, act, course.id);
+                if (!course || this.guardNotReadOnly(course)) return;
+                let ownerMod = null;
+                let foundAct = null;
+                for (const l of (course.levels || [])) {
+                    for (const m of (l.modules || [])) {
+                        const hit = (m.gradeConfig?.activities || []).find(a => a.id === activityId);
+                        if (hit) {
+                            ownerMod = m;
+                            foundAct = hit;
+                            m.gradeConfig.activities = m.gradeConfig.activities.filter(a => a.id !== activityId);
+                            break;
+                        }
+                    }
+                    if (foundAct) break;
+                }
+                if (!foundAct && course.gradeConfig?.activities) {
+                    foundAct = course.gradeConfig.activities.find(a => a.id === activityId);
                     course.gradeConfig.activities = course.gradeConfig.activities.filter(a => a.id !== activityId);
+                }
+                if (foundAct) {
+                    this.moveToTrash("activity", foundAct.name, course.name, foundAct, course.id, ownerMod ? ownerMod.id : (this.getActiveSection(course)?.id || null));
                     this.persist();
                     this.renderAll();
                 }
@@ -6851,7 +7210,7 @@ Removing, obfuscating, or altering these credits violates the author's attributi
                 if (!course || (course.levels || []).length <= 1 || this.guardNotReadOnly(course)) return;
                 this.recordUndoSnapshot();
                 course.levels = course.levels.filter(l => l.id !== levelId);
-                this.selectLatestLevelAndModule(course);
+                this.ensureValidLevelAndModule(course);
                 this.persist();
                 this.closeModal(true);
                 this.renderAll();
@@ -6887,7 +7246,7 @@ Removing, obfuscating, or altering these credits violates the author's attributi
                     this.moveToTrash("module", mod.name, course.name, mod, course.id);
                 }
                 lvl.modules = lvl.modules.filter(m => m.id !== modId);
-                this.selectLatestLevelAndModule(course);
+                this.ensureValidLevelAndModule(course);
                 this.persist();
                 this.closeModal(true);
                 this.renderAll();
@@ -11908,6 +12267,7 @@ Dettagli di Sistema:
                                     <div>
                                         <div class="flex items-center gap-2">
                                             <h3 class="text-base font-extrabold text-slate-900 dark:text-white">${this.t("appTitle")}</h3>
+                                            ${channelBadgeHtml(BUILD_TYPE)}
                                             <span class="px-2.5 py-0.5 rounded-full bg-sky-100 dark:bg-navy-800 text-sky-700 dark:text-sky-300 font-extrabold text-[11px]">v${this.escapeHtml(currentVer)}</span>
                                             <span class="px-2 py-0.5 rounded-md ${isBeta ? 'bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300' : 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300'} font-extrabold text-[10px]">${isBeta ? 'BETA / UNSTABLE' : 'STABLE'}</span>
                                             <span class="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Windows Edition</span>
@@ -12155,6 +12515,7 @@ Dettagli di Sistema:
                     }
                 } else {
                     const prevMod = this.getActiveSection(course);
+                    const baseCfg = this.getEffectiveGradeConfig(course, prevMod);
                     const newLvl = {
                         id: "lvl-" + Math.random().toString(36).substr(2, 6),
                         code,
@@ -12169,7 +12530,17 @@ Dettagli di Sistema:
                             endTime: prevMod?.endTime || "20:30",
                             studentIds: [...(prevMod?.studentIds || [])],
                             dates: [],
-                            attendance: {}
+                            attendance: {},
+                            grades: {},
+                            rubricEvaluations: {},
+                            gradeConfig: {
+                                calcMethod: baseCfg.calcMethod || "average",
+                                minPass: baseCfg.minPass !== undefined ? Number(baseCfg.minPass) : 6,
+                                evaluateAttendance: !!baseCfg.evaluateAttendance,
+                                attendanceWeight: baseCfg.attendanceWeight !== undefined ? Number(baseCfg.attendanceWeight) : 5,
+                                attendanceMaxScore: baseCfg.attendanceMaxScore !== undefined ? Number(baseCfg.attendanceMaxScore) : 10,
+                                activities: []
+                            }
                         }]
                     };
                     course.levels.push(newLvl);
@@ -12267,6 +12638,7 @@ Dettagli di Sistema:
                     }
                 } else {
                     const prevMod = this.getActiveSection(course);
+                    const baseCfg = this.getEffectiveGradeConfig(course, prevMod);
                     const newMod = {
                         id: "sec-" + Math.random().toString(36).substr(2, 6),
                         name,
@@ -12276,7 +12648,17 @@ Dettagli di Sistema:
                         endTime: prevMod?.endTime || "20:30",
                         studentIds: [...(prevMod?.studentIds || [])],
                         dates: [],
-                        attendance: {}
+                        attendance: {},
+                        grades: {},
+                        rubricEvaluations: {},
+                        gradeConfig: {
+                            calcMethod: baseCfg.calcMethod || "average",
+                            minPass: baseCfg.minPass !== undefined ? Number(baseCfg.minPass) : 6,
+                            evaluateAttendance: !!baseCfg.evaluateAttendance,
+                            attendanceWeight: baseCfg.attendanceWeight !== undefined ? Number(baseCfg.attendanceWeight) : 5,
+                            attendanceMaxScore: baseCfg.attendanceMaxScore !== undefined ? Number(baseCfg.attendanceMaxScore) : 10,
+                            activities: []
+                        }
                     };
                     lvl.modules.push(newMod);
                     targetModId = newMod.id;
@@ -13609,7 +13991,8 @@ Dettagli di Sistema:
 
                 const renderGradesTable = (mod) => {
                     const students = this.getModuleStudents(course, mod);
-                    const activities = course.gradeConfig?.activities || [];
+                    const cfg = this.getEffectiveGradeConfig(course, mod);
+                    const activities = cfg.activities || [];
                     if (students.length === 0) return `<p class="text-xs text-slate-400 italic py-4">Nessuno studente iscritto.</p>`;
                     return `
                         <div class="overflow-x-auto text-[11px]">
@@ -13617,7 +14000,7 @@ Dettagli di Sistema:
                                 <thead>
                                     <tr class="bg-slate-100 text-slate-700 border-b border-slate-300">
                                         <th class="p-2 border-r border-slate-300 font-extrabold min-w-[140px]">Studente</th>
-                                        ${activities.map(a => `<th class="p-1.5 border-r border-slate-300 text-center font-bold">${this.escapeHtml(a.title)}</th>`).join("")}
+                                        ${activities.map(a => `<th class="p-1.5 border-r border-slate-300 text-center font-bold">${this.escapeHtml(a.name || a.title || 'Attività')}</th>`).join("")}
                                         <th class="p-2 text-center font-extrabold min-w-[60px]">Media</th>
                                         <th class="p-2 text-center font-extrabold min-w-[60px]">Esito</th>
                                     </tr>
@@ -13625,14 +14008,17 @@ Dettagli di Sistema:
                                 <tbody>
                                     ${students.map(st => {
                                         const grades = mod.grades?.[st.id] || {};
-                                        const avg = this.computeStudentAverage(course, mod, st.id);
-                                        const passed = avg >= (course.gradeConfig?.minPass ?? 6);
+                                        const avg = this.calculateStudentCourseAverage(course, st.id, mod);
+                                        const allPresent = this.areAllStudentGradesPresent(course, st.id, mod);
+                                        const passed = allPresent && avg !== null && avg >= (cfg.minPass ?? 6);
+                                        const statusLabel = (!allPresent || avg === null) ? 'IN ATTESA' : (passed ? 'PROMOSSO' : 'RECUPERO');
+                                        const statusCls = (!allPresent || avg === null) ? 'text-slate-500' : (passed ? 'text-emerald-700' : 'text-rose-600');
                                         return `
                                             <tr class="border-b border-slate-200">
                                                 <td class="p-2 font-bold border-r border-slate-200">${this.escapeHtml(st.firstName)} ${this.escapeHtml(st.lastName)}</td>
                                                 ${activities.map(a => `<td class="p-1.5 text-center border-r border-slate-200 font-bold">${grades[a.id] ?? '—'}</td>`).join("")}
-                                                <td class="p-2 text-center font-black">${avg.toFixed(1)}</td>
-                                                <td class="p-2 text-center font-black ${passed ? 'text-emerald-700' : 'text-rose-600'}">${passed ? 'PROMOSSO' : 'NON SUFF.'}</td>
+                                                <td class="p-2 text-center font-black">${avg !== null ? avg.toFixed(2) : '—'}</td>
+                                                <td class="p-2 text-center font-black ${statusCls}">${statusLabel}</td>
                                             </tr>
                                         `;
                                     }).join("")}
@@ -13642,18 +14028,18 @@ Dettagli di Sistema:
                     `;
                 };
 
-                const renderActivitiesTable = () => {
-                    const activities = course.gradeConfig?.activities || [];
-                    if (activities.length === 0) return `<p class="text-xs text-slate-400 italic py-4">Nessuna attività configurata.</p>`;
+                const renderActivitiesTable = (mod) => {
+                    const activities = this.getEffectiveGradeConfig(course, mod).activities || [];
+                    if (activities.length === 0) return `<p class="text-xs text-slate-400 italic py-4">Nessuna attività configurata per questo modulo.</p>`;
                     return `
                         <div class="space-y-2 text-xs">
                             ${activities.map((act, i) => `
                                 <div class="p-3 border border-slate-200 rounded-xl bg-slate-50 space-y-1">
                                     <div class="flex items-center justify-between font-extrabold text-slate-900">
-                                        <span>${i + 1}. ${this.escapeHtml(act.title)}</span>
+                                        <span>${i + 1}. ${this.escapeHtml(act.name || act.title || 'Attività')}</span>
                                         <span class="px-2 py-0.5 rounded bg-sky-100 text-sky-800 text-[10px]">${act.weight ?? 0}% peso</span>
                                     </div>
-                                    ${act.description ? `<p class="text-slate-600 text-[11px]">${this.escapeHtml(act.description)}</p>` : ''}
+                                    ${(act.objectives || act.description) ? `<p class="text-slate-600 text-[11px]">${this.escapeHtml(act.objectives || act.description)}</p>` : ''}
                                 </div>
                             `).join("")}
                         </div>
@@ -13768,7 +14154,7 @@ Dettagli di Sistema:
                             let content = "";
                             if (ed.key === "attendance") content = renderAttendanceTable(module);
                             else if (ed.key === "grades") content = renderGradesTable(module);
-                            else if (ed.key === "activities") content = renderActivitiesTable();
+                            else if (ed.key === "activities") content = renderActivitiesTable(module);
                             else if (ed.key === "rubrics") content = renderRubricsTable();
                             else if (ed.key === "lessons") content = renderLessonsTable(module);
                             else if (ed.key === "structure") content = renderStructureTable(level, module);
@@ -13794,7 +14180,7 @@ Dettagli di Sistema:
                             let content = "";
                             if (ed.key === "attendance") content = renderAttendanceTable(module);
                             else if (ed.key === "grades") content = renderGradesTable(module);
-                            else if (ed.key === "activities") content = renderActivitiesTable();
+                            else if (ed.key === "activities") content = renderActivitiesTable(module);
                             else if (ed.key === "rubrics") content = renderRubricsTable();
                             else if (ed.key === "lessons") content = renderLessonsTable(module);
                             else if (ed.key === "structure") content = renderStructureTable(level, module);

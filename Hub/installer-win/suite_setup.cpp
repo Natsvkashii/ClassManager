@@ -294,7 +294,7 @@ static LRESULT CALLBACK wndProc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
     switch (m) {
     case WM_CREATE: {
         g_wnd = w;
-        label(L"ClassDesk Suite", 28, 20, 440, 32, g_title);
+        label(L"Classroom Tools", 28, 20, 440, 32, g_title);
         label((std::wstring(L"Versione ") + SUITE_VERSION + L" · scegli le app da installare o aggiornare.").c_str(), 28, 54, 440, 20, g_font);
         for (int i = 0; i < NAPPS; i++) {
             const App &a = APPS[i];
@@ -305,10 +305,10 @@ static LRESULT CALLBACK wndProc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
             if (a.required) EnableWindow(g_check[i], FALSE);
             label(a.desc, 48, 106 + i * 68, 420, 38, g_font);
         }
-        g_progress = CreateWindowW(PROGRESS_CLASSW, nullptr, WS_CHILD | WS_VISIBLE, S(28), S(360), S(440), S(10), w, nullptr, nullptr, nullptr);
-        g_status = label(L"HubDesk resta sempre installato: dopo potrai aggiungere o togliere le altre app da HubDesk.", 28, 378, 440, 44, g_font);
-        g_cancel = CreateWindowW(L"BUTTON", L"Annulla", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, S(248), S(430), S(100), S(30), w, (HMENU)ID_CANCEL, nullptr, nullptr);
-        g_install = CreateWindowW(L"BUTTON", L"Installa", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, S(358), S(430), S(110), S(30), w, (HMENU)ID_INSTALL, nullptr, nullptr);
+        g_progress = CreateWindowW(PROGRESS_CLASSW, nullptr, WS_CHILD | WS_VISIBLE, S(28), S(364), S(448), S(10), w, nullptr, nullptr, nullptr);
+        g_status = label(L"HubDesk resta sempre installato: dopo potrai aggiungere o togliere le altre app da HubDesk.", 28, 382, 448, 44, g_font);
+        g_cancel = CreateWindowW(L"BUTTON", L"Annulla", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, S(256), S(438), S(100), S(30), w, (HMENU)ID_CANCEL, nullptr, nullptr);
+        g_install = CreateWindowW(L"BUTTON", L"Installa", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, S(366), S(438), S(110), S(30), w, (HMENU)ID_INSTALL, nullptr, nullptr);
         SendMessageW(g_cancel, WM_SETFONT, (WPARAM)g_font, TRUE);
         SendMessageW(g_install, WM_SETFONT, (WPARAM)g_bold, TRUE);
         if (g_check[1]) SetFocus(g_check[1]);
@@ -318,7 +318,7 @@ static LRESULT CALLBACK wndProc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
     case WM_COMMAND:
         if (LOWORD(wp) == ID_INSTALL && HIWORD(wp) == BN_CLICKED && (HWND)lp == g_install && !g_busy && g_shownAt > 0 && GetTickCount64() - g_shownAt >= 400) {
             if (g_finished) {
-                ShellExecuteW(nullptr, L"open", (programsDir() + APPS[0].exeName).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+                ShellExecuteW(nullptr, L"open", (programsDir() + APPS[0].installSubdir + L"\\" + APPS[0].exeName).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
                 DestroyWindow(w);
                 return 0;
             }
@@ -365,7 +365,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
         FILE *o = _wfopen(L"CONOUT$", L"w");
         for (auto &e : g_entries) if (o) fprintf(o, "%s %llu\n", e.id.c_str(), (unsigned long long)e.size);
         if (o) fclose(o);
-        if (!o) { std::wstring t; for (auto &e : g_entries) t += widen(e.id) + L"  " + std::to_wstring(e.size / 1048576) + L" MB\n"; MessageBoxW(nullptr, t.c_str(), L"ClassDesk Suite", MB_OK); }
+        if (!o) { std::wstring t; for (auto &e : g_entries) t += widen(e.id) + L"  " + std::to_wstring(e.size / 1048576) + L" MB\n"; MessageBoxW(nullptr, t.c_str(), L"Classroom Tools", MB_OK); }
         return payload ? 0 : 2;
     }
     std::wstring ex = argValue(argc, argv, L"--extract=");
@@ -385,7 +385,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
         }
     }
     if (!payload && !hasRes) {
-        MessageBoxW(nullptr, L"Il file di installazione è incompleto o danneggiato. Scaricalo di nuovo da GitHub.", L"ClassDesk Suite", MB_ICONERROR);
+        MessageBoxW(nullptr, L"Il file di installazione è incompleto o danneggiato. Scaricalo di nuovo da GitHub.", L"Classroom Tools", MB_ICONERROR);
         return 2;
     }
     payload = payload || hasRes;
@@ -415,8 +415,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     wc.hbrBackground = (HBRUSH)GetStockObject(WHITE_BRUSH); wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
     wc.hIcon = LoadIconW(inst, MAKEINTRESOURCEW(1));
     RegisterClassW(&wc);
-    RECT r = {0, 0, S(496), S(476)}; AdjustWindowRect(&r, WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX, FALSE);
-    HWND w = CreateWindowW(wc.lpszClassName, L"Installazione ClassDesk Suite", WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
+    RECT r = {0, 0, S(504), S(492)}; AdjustWindowRect(&r, WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX, FALSE);
+    HWND w = CreateWindowW(wc.lpszClassName, L"Installazione Classroom Tools", WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
                            CW_USEDEFAULT, CW_USEDEFAULT, r.right - r.left, r.bottom - r.top, nullptr, nullptr, inst, nullptr);
     ShowWindow(w, SW_SHOW);
     UpdateWindow(w);

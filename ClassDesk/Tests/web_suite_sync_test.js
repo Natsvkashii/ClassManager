@@ -8,8 +8,32 @@ const a0 = html.indexOf('// ===== ClassDesk Suite (Hub/HUBDESK.md)');
 const a1 = html.indexOf('            renderHubSettingsPanel() {');
 const methods = html.slice(a0, a1);
 const Base = new Function('DeskHubWeb', 'IS_UNSTABLE_BUILD', 'INITIAL_DATA', `return class App {
-  constructor(){ this.state={courses:[],studentsDirectory:[],rubrics:[],billingContacts:[],deletedItems:[],settings:{language:'it',currency:'$'},activeCourseId:'',version:'x'}; this.toasts=[]; }
-  ensureDataMigration(){} selectLatestLevelAndModule(){} renderAll(){} showToast(m){this.toasts.push(m);} t(k){return k;}
+  constructor(){ this.state={courses:[],studentsDirectory:[],rubrics:[],billingContacts:[],deletedItems:[],settings:{language:'it',currency:'$'},activeCourseId:'',version:'x'}; this.toasts=[]; this.activeLevelByCourse={}; this.activeModuleByLevel={}; this.temporarilyInspectedArchivedCourseId=null; }
+  ensureDataMigration(){} syncCourseLevelsAndSections(){}
+  isCourseInspectable(course){ return !!course && (!course.archived || course.id === this.temporarilyInspectedArchivedCourseId); }
+  selectLatestLevelAndModule(course){
+    if (!course) return;
+    const levels = course.levels || [];
+    if (levels.length > 0) {
+      const lastLvl = levels[levels.length - 1];
+      this.activeLevelByCourse[course.id] = lastLvl.id;
+      const mods = lastLvl.modules || [];
+      if (mods.length > 0) this.activeModuleByLevel[course.id + '_' + lastLvl.id] = mods[mods.length - 1].id;
+    }
+  }
+  ensureValidLevelAndModule(course){
+    if (!course) return;
+    const levels = course.levels || [];
+    if (levels.length === 0) return;
+    const existingLvlId = this.activeLevelByCourse[course.id];
+    let chosenLvl = levels.find(l => l.id === existingLvlId);
+    if (!chosenLvl) { chosenLvl = levels[levels.length - 1]; this.activeLevelByCourse[course.id] = chosenLvl.id; }
+    const mods = chosenLvl.modules || [];
+    if (mods.length === 0) return;
+    const modKey = course.id + '_' + chosenLvl.id;
+    if (!mods.some(m => m.id === this.activeModuleByLevel[modKey])) this.activeModuleByLevel[modKey] = mods[mods.length - 1].id;
+  }
+  renderAll(){} showToast(m){this.toasts.push(m);} t(k){return k;}
   async persist(){ this.state.lastUpdated=new Date().toISOString(); this.suiteStateSaved(); }
   ${methods}
 }`)(globalThis.DeskHubWeb, 1, { version: 'x' });
@@ -65,6 +89,37 @@ const check = (name, ok) => { console.log((ok ? 'OK   ' : 'FAIL ') + name); if (
   use(B); await B.suiteReconcile();
   console.log('B after tombstones: courses', B.state.courses.map(c => c.name), 'students', B.state.studentsDirectory.map(s => s.firstName), 'backups', B.backups.length);
   check('deletion propagated to B', B.state.courses.length === 1 && B.state.studentsDirectory.length === 1 && B.backups.length === 1);
+
+  // Regression: opening an older level/module must NOT reset when background sync applies remote changes
+  A.state.courses[0].levels = [
+    { id: 'lvl-old', code: 'A1', name: 'A1', modules: [{ id: 'mod-old', name: 'M1' }, { id: 'mod-old2', name: 'M2' }] },
+    { id: 'lvl-new', code: 'A2', name: 'A2', modules: [{ id: 'mod-new', name: 'M1' }] }
+  ];
+  use(A); await A.suiteExport();
+  fs.cpSync(path.join(hubA, 'records', 'classdesk'), path.join(hubB, 'records', 'classdesk'), { recursive: true });
+  use(B); await B.suiteReconcile();
+  B.state.activeCourseId = 'crs-1';
+  B.activeLevelByCourse['crs-1'] = 'lvl-old';
+  B.activeModuleByLevel['crs-1_lvl-old'] = 'mod-old';
+  // Unrelated remote student update
+  A.state.studentsDirectory.push({ id: 'st-3', firstName: 'Marco', lastName: 'Bianchi' });
+  use(A); await A.suiteExport();
+  fs.cpSync(path.join(hubA, 'records', 'classdesk'), path.join(hubB, 'records', 'classdesk'), { recursive: true });
+  use(B); await B.suiteReconcile();
+  check('older level/module preserved after unrelated remote sync', B.activeLevelByCourse['crs-1'] === 'lvl-old' && B.activeModuleByLevel['crs-1_lvl-old'] === 'mod-old');
+  // Direct remote update to the same course (keeping lvl-old / mod-old)
+  A.state.courses[0].name = 'Inglese Updated';
+  use(A); await A.suiteExport();
+  fs.cpSync(path.join(hubA, 'records', 'classdesk'), path.join(hubB, 'records', 'classdesk'), { recursive: true });
+  use(B); await B.suiteReconcile();
+  check('older level/module preserved after remote update to same course', B.activeLevelByCourse['crs-1'] === 'lvl-old' && B.activeModuleByLevel['crs-1_lvl-old'] === 'mod-old');
+  // Remote deletion of mod-old falls back to valid module in lvl-old
+  A.state.courses[0].levels[0].modules = [{ id: 'mod-old2', name: 'M2' }];
+  use(A); await A.suiteExport();
+  fs.cpSync(path.join(hubA, 'records', 'classdesk'), path.join(hubB, 'records', 'classdesk'), { recursive: true });
+  use(B); await B.suiteReconcile();
+  check('fallback when selected older module is removed remotely', B.activeLevelByCourse['crs-1'] === 'lvl-old' && B.activeModuleByLevel['crs-1_lvl-old'] === 'mod-old2');
+
   console.log(fails ? `FAILED ${fails}` : 'ALL OK');
   process.exit(fails ? 1 : 0);
 })();

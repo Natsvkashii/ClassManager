@@ -15,10 +15,10 @@ import Foundation
 // Version, constants and the YY.MM.R-BBB comparator.
 
 public enum HubInfo {
-    public static let appVersion = "26.11.2-019"
-    public static let isUnstableBuild: Int = 1
+    public static let appVersion = "26.12-001"
+    public static let isUnstableBuild: Int = 0
     /// Build type variable: "stable", "beta", or "internal"
-    public static let buildType: String = "beta"
+    public static let buildType: String = "stable"
     public static let bundleId = "com.guairajaramillo.hubdesk"
     public static let repo = "Natsvkashii/ClassManager"
     public static let releasesURL = "https://api.github.com/repos/Natsvkashii/ClassManager/releases"
@@ -52,9 +52,9 @@ public struct AppVersion: Comparable, Equatable, CustomStringConvertible {
     public static func < (l: AppVersion, r: AppVersion) -> Bool {
         (l.major, l.minor, l.patch, l.build) < (r.major, r.minor, r.patch, r.build)
     }
-    /// First YY.MM.R-BBB found in a file name such as "ClassDesk-26.11.0-001-macOS.zip".
+    /// First YY.MM-BBB or YY.MM.R-BBB found in a file name such as "ClassDesk-26.12-001-macOS.zip".
     public static func fromAssetName(_ name: String) -> AppVersion? {
-        guard let r = name.range(of: #"\d{2}\.\d{1,2}\.\d+-\d{3}"#, options: .regularExpression) else { return nil }
+        guard let r = name.range(of: #"\d{2}\.\d{1,2}(?:\.\d+)?-\d{3}"#, options: .regularExpression) else { return nil }
         return AppVersion(String(name[r]))
     }
 }

@@ -12,6 +12,7 @@
 
 // App settings (kv store) + theme.
 import { kv } from './db.js';
+import { APP_CHANNEL } from './version.js';
 
 export const DEFAULTS = {
   theme: 'system', includeBeta: false, checkFrequency: 'startup', lastUpdateCheck: 0,
@@ -23,6 +24,11 @@ let cache = { ...DEFAULTS };
 
 export async function loadSettings() {
   cache = { ...DEFAULTS, ...((await kv.get('settings')) || {}) };
+  if (APP_CHANNEL === 'stable' && !cache.stableChannelReset2612) {
+    cache.includeBeta = false;
+    cache.stableChannelReset2612 = true;
+    await kv.set('settings', cache);
+  }
   applyTheme();
   return cache;
 }

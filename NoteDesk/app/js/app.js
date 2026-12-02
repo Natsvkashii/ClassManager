@@ -3008,8 +3008,11 @@ window.addEventListener('DOMContentLoaded', () => {
   loadState();
   const verEl = document.getElementById('credits-version-tag');
   if (verEl) {
-    const chLabel = APP_CHANNEL === 'stable' ? '' : (APP_BUILD_TYPE === 'beta' ? ' (Beta)' : ' (Interna)');
-    verEl.textContent = `Versione ${APP_VERSION}${chLabel}`;
+    const bt = (APP_BUILD_TYPE || 'stable').toLowerCase();
+    const cls = bt === 'stable' ? 'badge-s' : (bt === 'beta' ? 'badge-beta' : 'badge-i');
+    const letter = bt === 'stable' ? 'S' : (bt === 'beta' ? 'β' : 'I');
+    const chLabel = bt === 'stable' ? '' : (bt === 'beta' ? ' (Beta)' : ' (Interna)');
+    verEl.innerHTML = `<span class="channel-dot ${cls}" title="${bt}">${letter}</span>Versione ${escapeHtml(APP_VERSION)}${chLabel}`;
   }
   populatePalettes();
   updateColorCircleButtons();

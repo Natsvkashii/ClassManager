@@ -178,7 +178,15 @@ public final class AppManager {
     public init(fs: HubFS) {
         self.fs = fs
         let s = fs.settings()
-        channel = (s["channel"] as? String) == "stable" ? "stable" : ((s["channel"] as? String) == "unstable" ? "unstable" : HubInfo.channelName)
+        if HubInfo.channelName == "stable", (s["stableReset2612"] as? Bool) != true {
+            channel = "stable"
+            fs.updateSettings {
+                $0["channel"] = "stable"
+                $0["stableReset2612"] = true
+            }
+        } else {
+            channel = (s["channel"] as? String) == "stable" ? "stable" : ((s["channel"] as? String) == "unstable" ? "unstable" : HubInfo.channelName)
+        }
         autoUpdate = s["autoUpdate"] as? Bool ?? true
         for a in SuiteApp.allCases { cards[a] = AppCard() }
         let hadLegacyNotesDesk = FileManager.default.fileExists(atPath: "/Applications/NotesDesk.app")

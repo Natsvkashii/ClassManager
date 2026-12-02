@@ -38,7 +38,7 @@ SHARED = os.path.join(HUB, "swift")
 RES = os.path.join(HUB, "macOS", "Resources")
 DIST = os.path.join(HUB, "dist")
 APP_BUNDLE = os.path.join(DIST, "HubDesk.app")
-VERSION_RE = re.compile(r"^\d{2}\.\d{1,2}\.\d+-\d{3}$")
+VERSION_RE = re.compile(r"^\d{2}\.\d{1,2}(?:\.\d+)?-\d{3}$")
 
 
 def read(p):

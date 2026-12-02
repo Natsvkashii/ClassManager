@@ -1,5 +1,10 @@
 # Changelog
 
+## v26.12-001 (Stabile) – 1 dicembre 2026
+- **Canale Stabile & Release Mensile**: passaggio automatico e silenzioso al canale **Stabile** (`26.12-001`), badge uniformati su macOS, Windows e Android (`.apk` incluso nella release).
+- **Windows / Libreria — Importazione file**: pulsante **Importa** sempre visibile, dropzone cliccabile/trascinabile, scorciatoia `Ctrl+O` e supporto `.sdmod`, `.sdbook` e `.sdgroup`.
+- **Player Video, Gruppi & Esercizi**: schermo intero con controlli a scomparsa automatica, sottotitoli sincronizzati, selettore gruppo su tutti i capitoli e condivisione rapida degli esercizi.
+
 ## v26.11.2-018 (Beta) – 19 novembre 2026
 - **Windows / Libreria — Importazione file**: aggiunto il pulsante **Importa** nella barra superiore della pagina principale (sempre visibile sia a libreria vuota sia con libri già importati) e la scorciatoia `Ctrl+O`; sostituita l'azione non funzionante nello stato vuoto con una dropzone cliccabile/trascinabile; ripristinata la visualizzazione dei moduli singoli `.sdmod`; reso asincrono il selettore file nativo WebView2 (`GetOpenFileNameW`/`GetSaveFileNameW`) con supporto `.sdgroup` e drag & drop non bloccato sulle copertine.
 

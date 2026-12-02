@@ -20,7 +20,7 @@ function fake(installed = {}) {
   const driver = {
     async detect(id) { return installed[id] ? { version: installed[id], path: `C:/${id}.exe` } : null; },
     async isRunning() { return false; },
-    async runInstaller(id, file) { calls.push(['install', id, require('path').basename(file)]); const m = /(\d+\.\d+\.\d+-\d+)/.exec(file); installed[id] = m[1]; },
+    async runInstaller(id, file) { calls.push(['install', id, require('path').basename(file)]); const m = /(\d+\.\d+(?:\.\d+)?-\d+)/.exec(file); installed[id] = m[1]; },
     async runInstallerDetached(id, file) { calls.push(['self', id, require('path').basename(file)]); },
     async uninstall(id) { calls.push(['uninstall', id]); delete installed[id]; },
     open(id) { calls.push(['open', id]); },

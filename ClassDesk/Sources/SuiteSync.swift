@@ -287,7 +287,12 @@ public final class SuiteSync {
         for (k, v) in upserts.sorted(by: { $0.key < $1.key }) {
             let (kind, id) = Self.split(k)
             switch kind {
-            case "course": if let c = decode(Course.self, v) { upsert(&store.state.courses, c); touched.append(k) }
+            case "course":
+                if var c = decode(Course.self, v) {
+                    if c.id == store.temporarilyInspectedArchivedCourseId { c.archived = false }
+                    upsert(&store.state.courses, c)
+                    touched.append(k)
+                }
             case "student": if let s = decode(Student.self, v) { upsert(&store.state.studentsDirectory, s); touched.append(k) }
             case "rubric": if let r = decode(Rubric.self, v) { upsert(&store.state.rubrics, r); touched.append(k) }
             case "contact": if let b = decode(BillingContact.self, v) { upsert(&store.state.billingContacts, b); touched.append(k) }
@@ -313,10 +318,10 @@ public final class SuiteSync {
         }
         // Keep the UI selection valid and normalise like after a backup import.
         store.ensureDataMigration()
-        if store.state.activeCourseId.isEmpty || !store.state.courses.contains(where: { $0.id == store.state.activeCourseId && !$0.archived }) {
+        if store.state.activeCourseId.isEmpty || !store.state.courses.contains(where: { $0.id == store.state.activeCourseId && (!$0.archived || $0.id == store.temporarilyInspectedArchivedCourseId) }) {
             store.state.activeCourseId = store.state.courses.first(where: { !$0.archived })?.id ?? ""
         }
-        for c in store.state.courses { store.selectLatestLevelAndModule(for: c) }
+        for c in store.state.courses { store.ensureValidLevelAndModule(for: c) }
         // What we now hold is, by definition, in sync with the records: remember the hashes (also after normalisation).
         let nowValues = localValues()
         let nowHashes = hashes(nowValues)

@@ -5,6 +5,13 @@ Il formato è basato su [Keep a Changelog](https://keepachangelog.com/it/1.0.0/)
 
 ---
 
+## [26.12-001] — 2026-12-01 (Stabile)
+- **Canale Stabile & Release Mensile**: passaggio automatico e silenzioso al canale **Stabile** (`26.12-001`), mantenendo la possibilità di riattivare manualmente le versioni Beta dalle impostazioni; badge di canale uniformati su macOS, Windows e HubDesk.
+- **Livelli e Moduli precedenti**: corretta la perdita della selezione quando si apre un livello o un modulo precedente e si cambia finestra o durante la sincronizzazione in background tramite DeskHub.
+- **Voti per Modulo & Media in Tempo Reale (macOS e Windows)**: isolati `gradeConfig`, punteggi e valutazioni a rubrica per singolo modulo con migrazione automatica sicura; aggiornamento immediato della media alla digitazione senza dover premere `Invio`, conteggiando correttamente come `0` le caselle ancora vuote.
+- **Fatturazione (macOS e Windows)**: selettore **Applica Sconto** (`Sul totale` / `Per ora`), conservazione granulare delle modifiche personalizzate per lezione (`lessonOverrides`) ed esportazione PNG con mini-calendario dei mesi e riepilogo dettagliato.
+- **Windows — Integrità corsi archiviati**: protezione completa in sola lettura e conservazione dello stato archiviato durante la consultazione.
+
 ## [26.11.2-019] — 2026-11-23 (Beta)
 - **Fatturazione (macOS e Windows) — Sconti per ora o sul totale**: aggiunto il selettore **Applica Sconto** (`Sul totale` / `Per ora`) nella barra di configurazione del modulo, con distribuzione automatica degli sconti fissi totali su ogni lezione e calcolo coerente di ore pagate e report guadagni.
 - **Fatturazione — Valori personalizzati preservati**: modificando prezzo, IVA o sconto di una singola lezione, i soli campi modificati rimangono personalizzati (incluso uno sconto esplicito a `0`) e vengono mantenuti intatti anche riapplicando le impostazioni globali al modulo, con indicatore visivo sulle lezioni personalizzate.

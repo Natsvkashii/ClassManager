@@ -39,7 +39,7 @@ DIST = os.path.join(ROOT, "dist")
 
 REPO_OWNER = "Natsvkashii"
 REPO_NAME = "ClassManager"
-VERSION_RE = re.compile(r"^\d{2}\.\d{1,2}\.\d+-\d{3}$")
+VERSION_RE = re.compile(r"^\d{2}\.\d{1,2}(?:\.\d+)?-\d{3}$")
 
 
 def read(path):
@@ -85,6 +85,7 @@ def set_version(version, channel):
     if os.path.exists(version_js):
         vjs = read(version_js)
         vjs = re.sub(r"(APP_VERSION\s*=\s*')[^']+(')", rf"\g<1>{version}\g<2>", vjs)
+        vjs = re.sub(r"(APP_CHANNEL\s*=\s*')[^']+(')", rf"\g<1>{'beta' if flag else 'stable'}\g<2>", vjs)
         vjs = re.sub(r"(APP_BUILD_TYPE\s*=\s*')[^']+(')", rf"\g<1>{b_type}\g<2>", vjs)
         write(version_js, vjs)
         print(f"✓ app/js/core/version.js -> {version} ({b_type})")
@@ -92,7 +93,8 @@ def set_version(version, channel):
     index_html = os.path.join(ROOT, "app", "index.html")
     if os.path.exists(index_html):
         idx = read(index_html)
-        idx = re.sub(r'v\d{2}\.\d{1,2}\.\d+-\d{3}', f'v{version}', idx)
+        idx = re.sub(r'(id="credits-version-tag">Versione\s+)[^<]+', rf'\g<1>{version}', idx)
+        idx = re.sub(r'v\d{2}\.\d{1,2}(?:\.\d+)?-\d{3}', f'v{version}', idx)
         write(index_html, idx)
         print(f"✓ app/index.html -> v{version}")
 

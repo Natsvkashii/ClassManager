@@ -87,7 +87,7 @@ function createManagerForPlatform() {
       : { async detect(id) { return id === 'hubdesk' ? { version: VERSION, path: '' } : null; }, async isRunning() { return false; }, async runInstaller() { throw new Error('Solo Windows'); }, async runInstallerDetached() {}, async uninstall() { throw new Error('Solo Windows'); }, open() {} };
   const demoReleases = DEMO ? JSON.parse(fs.readFileSync(path.join(__dirname, 'tests', 'fixtures', 'releases.json'), 'utf8')) : null;
   return createManager({
-    driver, platform: 'win', channel: engine.getState().settings.channel === 'stable' ? 'stable' : 'unstable',
+    driver, platform: 'win', channel: engine.getState().settings.channel === 'unstable' ? 'unstable' : 'stable',
     fetchJson: DEMO ? async () => demoReleases : fetchJson, download: DEMO ? async (u, f, on) => { for (let i = 1; i <= 4; i++) { on(i / 4); await new Promise((r) => setTimeout(r, 80)); } fs.writeFileSync(f, 'x'); } : download,
     quitSelf: () => { quitting = true; app.quit(); },
   });

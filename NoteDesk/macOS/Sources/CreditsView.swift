@@ -34,16 +34,28 @@ public struct CreditsModalSheet: View {
                     .font(.system(size: 24, weight: .bold))
 
                 HStack(spacing: 6) {
+                    let bt = AuthorAttribution.buildType.lowercased()
+                    let (badgeBg, letter, labelText, labelColor): (Color, String, String, Color) = switch bt {
+                    case "stable": (.green, "S", "STABLE", .green)
+                    case "beta": (.yellow, "β", "BETA", .orange)
+                    default: (.red, "I", "INTERNAL BUILD", .red)
+                    }
+                    ZStack {
+                        Circle().fill(badgeBg).frame(width: 14, height: 14)
+                        Text(letter)
+                            .font(.system(size: 8.5, weight: .black, design: .rounded))
+                            .foregroundStyle(bt == "beta" ? Color.black : Color.white)
+                    }
                     Text("Versione \(AuthorAttribution.appVersion)")
                         .font(.system(size: 13, weight: .semibold, design: .monospaced))
                     Text("•")
                         .foregroundColor(.secondary)
-                    Text("INTERNAL BUILD")
+                    Text(labelText)
                         .font(.system(size: 11, weight: .bold))
-                        .foregroundColor(.orange)
+                        .foregroundColor(labelColor)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
-                        .background(Color.orange.opacity(0.15))
+                        .background(labelColor.opacity(0.15))
                         .cornerRadius(4)
                 }
             }

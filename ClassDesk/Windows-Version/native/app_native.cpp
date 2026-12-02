@@ -80,6 +80,10 @@ public:
 static const wchar_t* APP_NAME = L"ClassDesk";
 static const wchar_t* APP_VERSION = BUNDLED_APP_VERSION;
 static const wchar_t* APP_CHANNEL = BUNDLED_APP_CHANNEL;
+#ifndef BUNDLED_APP_BUILD_TYPE
+#define BUNDLED_APP_BUILD_TYPE L"stable"
+#endif
+static const wchar_t* APP_BUILD_TYPE = BUNDLED_APP_BUILD_TYPE;
 static const wchar_t* WINDOW_TITLE = BUNDLED_WINDOW_TITLE;
 static const wchar_t* AUTHOR_NAME = L"Guaira Jaramillo Nitoglia";
 static const wchar_t* AUTHOR_EMAIL = L"guaira.jaramillo.nitoglia@gmail.com";
@@ -665,7 +669,7 @@ static int RunSetupInstaller(const wchar_t* currentExePath, bool isSilent) {
         RegSetValueExW(hKey, L"UninstallString", 0, REG_SZ, (const BYTE*)uninstVal.c_str(), (DWORD)(uninstVal.size() + 1) * sizeof(wchar_t));
         RegSetValueExW(hKey, L"NoModify", 0, REG_DWORD, (const BYTE*)&dword1, sizeof(DWORD));
         RegSetValueExW(hKey, L"NoRepair", 0, REG_DWORD, (const BYTE*)&dword1, sizeof(DWORD));
-        const wchar_t* bType = (_wcsicmp(APP_CHANNEL, L"STABLE") == 0) ? L"stable" : L"beta";
+        const wchar_t* bType = APP_BUILD_TYPE;
         RegSetValueExW(hKey, L"BuildType", 0, REG_SZ, (const BYTE*)bType, (DWORD)(wcslen(bType) + 1) * sizeof(wchar_t));
         RegCloseKey(hKey);
     }

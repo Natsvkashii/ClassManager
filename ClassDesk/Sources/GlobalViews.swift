@@ -3988,12 +3988,12 @@ public struct CreditsView: View {
                                     .background(Capsule().fill(Color.blue.opacity(0.18)))
                                     .foregroundStyle(.blue)
                                 if !AuthorAttribution.appChannel.isEmpty {
-                                    Text(AuthorAttribution.appChannel.uppercased())
+                                    Text(AuthorAttribution.channelDisplayName)
                                         .font(.caption2.bold())
                                         .padding(.horizontal, 6)
                                         .padding(.vertical, 2)
-                                        .background(Capsule().fill(Color.orange.opacity(0.18)))
-                                        .foregroundStyle(.orange)
+                                        .background(Capsule().fill(AuthorAttribution.channelBadgeColor.opacity(0.18)))
+                                        .foregroundStyle(AuthorAttribution.channelBadgeColor)
                                 }
                             }
                             Text(store.t("appSubtitle"))
@@ -4115,12 +4115,12 @@ public struct AppInfoAndCreditsSheet: View {
                                     .background(Capsule().fill(Color.blue.opacity(0.18)))
                                     .foregroundStyle(.blue)
                                 if !AuthorAttribution.appChannel.isEmpty {
-                                    Text(AuthorAttribution.appChannel.uppercased())
+                                    Text(AuthorAttribution.channelDisplayName)
                                         .font(.caption2.bold())
                                         .padding(.horizontal, 6)
                                         .padding(.vertical, 2)
-                                        .background(Capsule().fill(Color.orange.opacity(0.18)))
-                                        .foregroundStyle(.orange)
+                                        .background(Capsule().fill(AuthorAttribution.channelBadgeColor.opacity(0.18)))
+                                        .foregroundStyle(AuthorAttribution.channelBadgeColor)
                                 }
                             }
                             Text(store.t("appSubtitle"))

@@ -48,7 +48,7 @@ echo "--> Using compiler: $ZIG_BIN ($("$ZIG_BIN" version))"
 echo "--> Preparing Windows resources (manifest with asInvoker and application icon)..."
 cp -f "$SCRIPT_DIR/../assets/AppIcon.ico" "$SCRIPT_DIR/app.ico"
 cp -f "$SCRIPT_DIR/../assets/app.manifest" "$SCRIPT_DIR/app.manifest"
-VT=$(python3 -c 'import re,sys; n=[int(x) for x in re.findall(r"\d+", sys.argv[1])]; n+=[0]*(4-len(n)); print(",".join(map(str,n[:4])))' "$VERSION")
+VT=$(python3 -c 'import re,sys; v=sys.argv[1]; base,_,rev=v.partition("-"); bp=[int(x) for x in re.findall(r"\d+", base)]; bp+=[0]*(3-len(bp)); r=int(re.sub(r"\D","",rev) or 0); print(f"{bp[0]},{bp[1]},{bp[2]},{r}")' "$VERSION")
 cat << EOF > "$SCRIPT_DIR/app.rc"
 #include <winver.h>
 1 ICON "app.ico"

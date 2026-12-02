@@ -19,12 +19,12 @@ public enum AuthorAttribution {
     public static let authorName = "Guaira Jaramillo Nitoglia"
     public static let authorEmail = "guaira.jaramillo.nitoglia@gmail.com"
     public static let appName = "StudyDesk"
-    public static let appVersion = "26.11.2-019"
+    public static let appVersion = "26.12-001"
 
     /// Centralized channel indicator: 0 = Stable, 1 = Unstable / Beta
-    public static let isUnstableBuild: Int = 1
+    public static let isUnstableBuild: Int = 0
     /// Dynamic build type: "stable", "beta", or "internal"
-    public static let buildType: String = "beta"
+    public static let buildType: String = "stable"
 
     public static var isBeta: Bool { isUnstableBuild == 1 }
     public static var appChannel: String { isUnstableBuild == 1 ? "unstable" : "stable" }
@@ -67,6 +67,11 @@ public struct ChangelogEntry: Identifiable {
 
 public enum AppChangelog {
     public static let entries: [ChangelogEntry] = [
+        ChangelogEntry(version: "26.12-001", channel: "Stabile", items: [
+            "Canale Ufficiale Stabile e release mensile (26.12-001): migrazione automatica silenziosa al canale Stabile (riattivabile manualmente) e badge uniformati su macOS, Windows e Android.",
+            "Libreria Windows: pulsante Importa sempre accessibile, dropzone cliccabile/trascinabile e supporto completo per moduli (.sdmod), libri (.sdbook) e gruppi (.sdgroup).",
+            "Player video a schermo intero con sottotitoli sincronizzati, selettore gruppo su tutti i capitoli ed esportazione rapida degli esercizi."
+        ]),
         ChangelogEntry(version: "26.11.0-007", channel: "Unstable", items: [
             "Lavagna: visualizzazione integrata all'interno dell'app senza forzare lo schermo intero.",
             "Lavagna: pulsante di chiusura essenziale con icona «X» e barra strumenti a scomparsa con freccia.",
@@ -578,12 +583,13 @@ public struct AppSettings: Codable, Hashable {
     public var checkForUpdatesAutomatically: Bool = true
     public var updateCheckFrequency: String = "daily"  // startup | daily | weekly | manual
     public var includeBetaUpdates: Bool = false
+    public var stableChannelReset2612: Bool = false
     public var lastUpdateCheckDate: Double = 0
     public var showSolutionsButton: Bool = true
     public var syncCode: String = ""
 
     public init() {}
-    enum CodingKeys: String, CodingKey { case theme, teacherEmail, teacherUploadUrl, checkForUpdatesAutomatically, updateCheckFrequency, includeBetaUpdates, lastUpdateCheckDate, showSolutionsButton, syncCode }
+    enum CodingKeys: String, CodingKey { case theme, teacherEmail, teacherUploadUrl, checkForUpdatesAutomatically, updateCheckFrequency, includeBetaUpdates, stableChannelReset2612, lastUpdateCheckDate, showSolutionsButton, syncCode }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         theme = (try? c.decodeIfPresent(String.self, forKey: .theme)) ?? "system"
@@ -592,6 +598,7 @@ public struct AppSettings: Codable, Hashable {
         checkForUpdatesAutomatically = (try? c.decodeIfPresent(Bool.self, forKey: .checkForUpdatesAutomatically)) ?? true
         updateCheckFrequency = (try? c.decodeIfPresent(String.self, forKey: .updateCheckFrequency)) ?? "daily"
         includeBetaUpdates = (try? c.decodeIfPresent(Bool.self, forKey: .includeBetaUpdates)) ?? false
+        stableChannelReset2612 = (try? c.decodeIfPresent(Bool.self, forKey: .stableChannelReset2612)) ?? false
         lastUpdateCheckDate = (try? c.decodeIfPresent(Double.self, forKey: .lastUpdateCheckDate)) ?? 0
         showSolutionsButton = (try? c.decodeIfPresent(Bool.self, forKey: .showSolutionsButton)) ?? true
         syncCode = (try? c.decodeIfPresent(String.self, forKey: .syncCode)) ?? ""

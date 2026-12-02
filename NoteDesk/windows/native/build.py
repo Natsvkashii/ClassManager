@@ -30,11 +30,33 @@ def version():
         t = open(vjs, encoding="utf-8").read()
         m = re.search(r"APP_VERSION\s*=\s*['\"]([^'\"]+)", t)
         if m: return m.group(1)
-    return "26.11.2-002"
+    return "26.12-001"
+
+
+def build_type():
+    vfile = os.path.join(ROOT, "macOS", "Sources", "Models.swift")
+    if os.path.exists(vfile):
+        m = re.search(r'buildType\s*:\s*String\s*=\s*"([^"]+)"', open(vfile, encoding="utf-8").read())
+        if m: return m.group(1).lower()
+    vjs = os.path.join(ROOT, "app", "js", "core", "version.js")
+    if os.path.exists(vjs):
+        m = re.search(r"APP_BUILD_TYPE\s*=\s*['\"]([^'\"]+)", open(vjs, encoding="utf-8").read())
+        if m: return m.group(1).lower()
+    return "stable"
+
+
+def version_tuple(v):
+    base, _, rev = str(v).partition("-")
+    bp = [int(x) for x in re.findall(r"\d+", base)]
+    while len(bp) < 3:
+        bp.append(0)
+    r = int(re.sub(r"\D", "", rev) or 0)
+    return f"{bp[0]},{bp[1]},{bp[2]},{r}"
 
 
 def build(out=None):
     v = version()
+    b_type = build_type()
     out = out or os.path.join(ROOT, "dist", f"NoteDesk-{v}-win-x64.exe")
     os.makedirs(os.path.dirname(out), exist_ok=True)
     zig = shutil.which("zig") or os.path.expanduser("~/.local/bin/zig")
@@ -43,9 +65,7 @@ def build(out=None):
     if not os.path.exists(icon_src):
         icon_src = os.path.join(HERE, "app.ico")
     shutil.copy(icon_src, os.path.join(work, "app.ico"))
-    nums = [int(x) for x in re.findall(r"\d+", v)]
-    while len(nums) < 4: nums.append(0)
-    vt = ",".join(str(x) for x in nums[:4])
+    vt = version_tuple(v)
     open(os.path.join(work, "app.rc"), "w", encoding="utf-8").write(f"""#include <winver.h>
 1 ICON "app.ico"
 1 24 "app.manifest"
@@ -82,7 +102,7 @@ END
     exe = os.path.join(work, "NoteDesk.exe")
     cpp_src = os.path.join(HERE, "main.cpp") if os.path.exists(os.path.join(HERE, "main.cpp")) else os.path.join(HERE, "notesdesk_native.cpp")
     subprocess.run([zig, "c++", "-target", "x86_64-windows", "-municode", "-Wl,--subsystem,windows", "-O2", "-std=c++17",
-                    f'-DBUNDLED_APP_VERSION=L"{v}"', '-DBUNDLED_BUILD_TYPE=L"beta"', "-I", INCLUDE, cpp_src, os.path.join(work, "app.rc"),
+                    f'-DBUNDLED_APP_VERSION=L"{v}"', f'-DBUNDLED_BUILD_TYPE=L"{b_type}"', "-I", INCLUDE, cpp_src, os.path.join(work, "app.rc"),
                     "-o", exe, "-lole32", "-loleaut32", "-luser32", "-lshlwapi", "-lshell32", "-lcomctl32", "-lcomdlg32", "-ladvapi32",
                     "-lversion", "-lgdi32", "-lws2_32", "-lcrypt32"], check=True, cwd=work)
     app = os.path.join(ROOT, "app")

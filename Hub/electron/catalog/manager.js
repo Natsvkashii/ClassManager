@@ -183,7 +183,7 @@ function createManager({ driver, fetchJson, download, selfId = 'hubdesk', platfo
     let updateSelf = false;
     let selfAsset = null;
     const extractVersion = (name) => {
-      const m = String(name || '').match(/(\d+\.\d+\.\d+(?:-\d+)?)/);
+      const m = String(name || '').match(/(\d+\.\d+(?:\.\d+)?(?:-\d+)?)/);
       return m ? m[1] : null;
     };
 

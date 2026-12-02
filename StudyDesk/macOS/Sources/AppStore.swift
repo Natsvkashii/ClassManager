@@ -78,6 +78,13 @@ public final class AppStore {
 
     public init() {
         load()
+        if !AuthorAttribution.isBeta && !state.settings.stableChannelReset2612 {
+            state.settings.includeBetaUpdates = false
+            state.settings.stableChannelReset2612 = true
+            let enc = JSONEncoder()
+            enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+            if let data = try? enc.encode(state) { try? data.write(to: stateFile, options: .atomic) }
+        }
         reloadModules()
         startHub()
         // Test hook: STUDYDESK_OPEN="<moduleId>[/<activityId>]" opens a module at launch.

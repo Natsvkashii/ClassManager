@@ -11,10 +11,12 @@ ELECTRON = os.path.join(HUB, "electron")
 
 
 def version_tuple(v):
-    nums = [int(x) for x in re.findall(r"\d+", v)]
-    while len(nums) < 4:
-        nums.append(0)
-    return ",".join(str(x) for x in nums[:4])
+    base, _, rev = str(v).partition("-")
+    bp = [int(x) for x in re.findall(r"\d+", base)]
+    while len(bp) < 3:
+        bp.append(0)
+    r = int(re.sub(r"\D", "", rev) or 0)
+    return f"{bp[0]},{bp[1]},{bp[2]},{r}"
 
 
 def detected_build_type():

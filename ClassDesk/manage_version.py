@@ -269,9 +269,9 @@ def is_version_unstable(cur_ver: str) -> bool:
 
 
 def bump_beta():
-    cur = get_swift_version() or "26.10.4-001"
-    # Clean format: YY.MM.PATCH-NUM
-    m_clean = re.match(r"^(\d+\.\d+\.\d+)-(\d+)$", cur)
+    cur = get_swift_version() or "26.12-001"
+    # Clean format: YY.MM-BBB or YY.MM.PATCH-NUM
+    m_clean = re.match(r"^(\d+\.\d+(?:\.\d+)?)-(\d+)$", cur)
     if m_clean:
         base, num_str = m_clean.groups()
         num = int(num_str)
@@ -279,8 +279,8 @@ def bump_beta():
         set_version(new_ver)
         return new_ver
 
-    # Format with status tag: YY.MM.PATCH-NUM(status)
-    m_new = re.match(r"^(\d+\.\d+\.\d+)-(\d+)\((unstable|stable)\)$", cur)
+    # Format with status tag: YY.MM-NUM(status) or YY.MM.PATCH-NUM(status)
+    m_new = re.match(r"^(\d+\.\d+(?:\.\d+)?)-(\d+)\((unstable|stable)\)$", cur)
     if m_new:
         base, num_str, status = m_new.groups()
         num = int(num_str)
@@ -289,13 +289,13 @@ def bump_beta():
         return new_ver
 
     # Legacy format: YY.MM.PATCH-NUMb
-    m = re.match(r"^(\d+\.\d+\.\d+)-(\d+)(b)?$", cur)
+    m = re.match(r"^(\d+\.\d+(?:\.\d+)?)-(\d+)(b)?$", cur)
     if m:
         base, num_str, is_b = m.groups()
         num = int(num_str)
         new_ver = f"{base}-{num + 1:03d}(unstable)"
     else:
-        m_old = re.match(r"^(\d+\.\d+\.\d+)(?:b(\d*))?$", cur)
+        m_old = re.match(r"^(\d+\.\d+(?:\.\d+)?)(?:b(\d*))?$", cur)
         if m_old:
             base, sub = m_old.groups()
             sub_int = int(sub) if sub else 1

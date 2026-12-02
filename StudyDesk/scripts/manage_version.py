@@ -49,7 +49,7 @@ DIST = os.path.join(ROOT, "dist")
 
 REPO_OWNER = "Natsvkashii"
 REPO_NAME = "ClassManager"  # the suite lives in Natsvkashii/ClassManager
-VERSION_RE = re.compile(r"^\d{2}\.\d{1,2}\.\d+-\d{3}$")
+VERSION_RE = re.compile(r"^\d{2}\.\d{1,2}(?:\.\d+)?-\d{3}$")
 
 
 def read(path):
@@ -107,6 +107,31 @@ def set_version(version, channel):
         c = read(APP_CONFIG_JS)
         c = re.sub(r"(IS_UNSTABLE_BUILD\s*[:=]\s*)\d", rf"\g<1>{flag}", c)
         write(APP_CONFIG_JS, c)
+
+    # Android files
+    android_main = os.path.join(ROOT, "android", "app", "src", "main", "java", "com", "guairajaramillo", "studydesk", "MainActivity.java")
+    if os.path.exists(android_main):
+        am = read(android_main)
+        am = re.sub(r'(getAppVersion\(\)\s*\{\s*return\s*")[^"]+(")', rf'\g<1>{version}\g<2>', am)
+        am = re.sub(r'(StudyDesk-Android/)[^"]+', rf'\g<1>{version}', am)
+        write(android_main, am)
+    android_sync = os.path.join(ROOT, "android", "app", "src", "main", "java", "com", "guairajaramillo", "studydesk", "HubDeskSyncClient.java")
+    if os.path.exists(android_sync):
+        asy = read(android_sync)
+        asy = re.sub(r'(hello\.put\("version",\s*")[^"]+(")', rf'\g<1>{version}\g<2>', asy)
+        write(android_sync, asy)
+    android_mobile = os.path.join(ROOT, "android", "app", "src", "main", "assets", "web", "js", "mobile-app.js")
+    if os.path.exists(android_mobile):
+        amb = read(android_mobile)
+        amb = re.sub(r"(const APP_VERSION = ')[^']+(')", rf"\g<1>{version}\g<2>", amb)
+        amb = re.sub(r"(const APP_CHANNEL = ')[^']+(')", rf"\g<1>{'beta' if flag else 'stable'}\g<2>", amb)
+        write(android_mobile, amb)
+    android_html = os.path.join(ROOT, "android", "app", "src", "main", "assets", "web", "index.html")
+    if os.path.exists(android_html):
+        ah = read(android_html)
+        ah = re.sub(r'(id="aboutVersionText">)[^<]+', rf'\g<1>v{version} · Canale {"Beta" if flag else "Stabile"}', ah)
+        write(android_html, ah)
+    print(f"✓ Android -> {version} ({'beta' if flag else 'stable'})")
 
 
 def build_icons():

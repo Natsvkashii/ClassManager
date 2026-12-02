@@ -1,5 +1,9 @@
 # HubDesk – Changelog
 
+## 26.12-001 (Stabile)
+- **Canale Stabile & Release Mensile (`YY.MM-BBB`)**: passaggio automatico e silenzioso degli utenti al canale **Stabile** (con possibilità di riattivare manualmente il canale Beta), supporto completo alla numerazione mensile e aggiornamento dei badge `S` su macOS e Windows.
+- **Installer Unificati completi**: tutti e 4 i programmi della suite (**HubDesk**, **ClassDesk**, **StudyDesk**, **NoteDesk**) sono inclusi e allineati sia su macOS `.pkg` che su Windows `Setup.exe`, con risoluzione dei link manifest per NoteDesk.
+
 ## 26.11.2-016 (Beta)
 - **Windows**: aggiunti metadati nativi `VS_VERSION_INFO` nell'eseguibile e rimossi i comandi shell nascosti (`cmd.exe` / `CREATE_NO_WINDOW`) in fase di installazione/disinstallazione per ridurre i falsi positivi di Windows Defender.
 

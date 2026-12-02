@@ -84,7 +84,7 @@
         window.__hd_rm(legacyDir).catch(() => {});
       }
     }
-    const defaultBt = (window.__hd_info && window.__hd_info.buildType) || 'beta';
+    const defaultBt = (window.__hd_info && window.__hd_info.buildType) || 'stable';
     if (!(await window.__hd_exists(exe(app)))) {
       if (app === 'notedesk') {
         const legExe = winJoin(programsDir, 'NotesDesk', 'NotesDesk.exe');
@@ -162,7 +162,7 @@
   let appState = { welcomeDone: false, autoUpdate: true, openAtLogin: true, notice: '' };
   // same fields as Electron's publicApp() (main.js)
   let dataDir = ''; // %APPDATA%\DeskHub, shown in Impostazioni › Informazioni
-  const publicApp = () => ({ ...appState, version: SELF_VERSION, buildType: (window.__hd_info && window.__hd_info.buildType) || 'beta', platform: 'win32', dataDir, demo: false, firstRun: !appState.welcomeDone });
+  const publicApp = () => ({ ...appState, version: SELF_VERSION, buildType: (window.__hd_info && window.__hd_info.buildType) || 'stable', platform: 'win32', dataDir, demo: false, firstRun: !appState.welcomeDone });
   let engine = null; // page/hub-engine.js (port of net/hub-net.js on the native sockets and mDNS)
   const engineState = () => engine.getState();
   let manager = null;
@@ -185,7 +185,7 @@
       fetchJson,
       download,
       platform: 'win',
-      channel: engine.getState().settings.channel || 'unstable',
+      channel: engine.getState().settings.channel || 'stable',
       tmpRoot: TMP,
       quitSelf: () => window.__hd_quit(),
       discoverDevServer: async () => (window.__hd_discover_dev_server ? window.__hd_discover_dev_server() : null),

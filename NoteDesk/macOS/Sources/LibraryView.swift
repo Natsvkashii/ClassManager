@@ -885,9 +885,23 @@ struct NewNotebookModalSheet: View {
 struct LibraryFooterAttributionBar: View {
     var body: some View {
         HStack {
-            Text("\(AuthorAttribution.appName) v\(AuthorAttribution.appVersion) (\(AuthorAttribution.buildType.uppercased()))")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundColor(.secondary)
+            HStack(spacing: 5) {
+                let bt = AuthorAttribution.buildType.lowercased()
+                let (bg, letter): (Color, String) = switch bt {
+                case "stable": (.green, "S")
+                case "beta": (.yellow, "β")
+                default: (.red, "I")
+                }
+                ZStack {
+                    Circle().fill(bg).frame(width: 14, height: 14)
+                    Text(letter)
+                        .font(.system(size: 8.5, weight: .black, design: .rounded))
+                        .foregroundStyle(bt == "beta" ? Color.black : Color.white)
+                }
+                Text("\(AuthorAttribution.appName) v\(AuthorAttribution.appVersion) (\(AuthorAttribution.buildType.uppercased()))")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(.secondary)
+            }
 
             Text("•")
                 .foregroundColor(.secondary)

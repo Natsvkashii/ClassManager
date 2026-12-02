@@ -1039,6 +1039,7 @@ public enum CoursePDFGenerator {
             case .activities:
                 renderActivitiesSection(
                     course: course,
+                    module: module,
                     store: store,
                     accentNS: accentNS,
                     softNS: softNS,
@@ -1048,6 +1049,7 @@ public enum CoursePDFGenerator {
             case .rubrics:
                 renderRubricsSection(
                     course: course,
+                    module: module,
                     store: store,
                     accentNS: accentNS,
                     softNS: softNS,
@@ -1248,15 +1250,16 @@ public enum CoursePDFGenerator {
         context: CoursePDFPageContext
     ) {
         let students = store.getModuleStudents(course: course, module: module)
-        let activities = course.gradeConfig.activities
+        let cfg = store.effectiveGradeConfig(for: module, in: course)
+        let activities = cfg.activities
         let evalAtt = store.isAttendanceEvaluationEnabled(course: course, module: module)
         let attWeight = store.getAttendanceWeight(course: course, module: module)
-        let calcLabel = course.gradeConfig.calcMethod == "weighted" ? "Media Ponderata (%)" : "Media Aritmetica"
+        let calcLabel = cfg.calcMethod == "weighted" ? "Media Ponderata (%)" : "Media Aritmetica"
 
         drawInfoStrip(
             items: [
                 ("Metodo di Calcolo", calcLabel),
-                ("Soglia Sufficienza", String(format: "%.1f", course.gradeConfig.minPass)),
+                ("Soglia Sufficienza", String(format: "%.1f", cfg.minPass)),
                 ("Attività Configurate", "\(activities.count)"),
                 ("Valuta Presenze", evalAtt ? "Sì (\(Int(attWeight))%)" : "No")
             ],
@@ -1299,13 +1302,13 @@ public enum CoursePDFGenerator {
             let avgStr = avgOpt != nil ? String(format: "%.2f", avgOpt!) : "—"
             let statusStr: String
             if allComplete, let avg = avgOpt {
-                statusStr = avg >= course.gradeConfig.minPass ? "Promosso" : "Recupero"
+                statusStr = avg >= cfg.minPass ? "Promosso" : "Recupero"
             } else {
                 statusStr = "In attesa"
             }
 
             var row: [String] = [st.fullName, avgStr, statusStr]
-            let stGrades = course.grades[st.id] ?? [:]
+            let stGrades = module.grades[st.id] ?? [:]
             for act in activities {
                 if let g = stGrades[act.id] {
                     row.append(String(format: "%.2f", g))
@@ -1324,15 +1327,16 @@ public enum CoursePDFGenerator {
 
     private static func renderActivitiesSection(
         course: Course,
+        module: CourseModule,
         store: AppStore,
         accentNS: NSColor,
         softNS: NSColor,
         textAccentNS: NSColor,
         context: CoursePDFPageContext
     ) {
-        let activities = course.gradeConfig.activities
+        let activities = store.effectiveGradeConfig(for: module, in: course).activities
         if activities.isEmpty {
-            drawEmptyNotice("Nessuna attività didattica registrata per questo corso.", cursorY: &context.cursorY)
+            drawEmptyNotice("Nessuna attività didattica registrata per questo modulo.", cursorY: &context.cursorY)
             return
         }
 
@@ -1384,13 +1388,15 @@ public enum CoursePDFGenerator {
 
     private static func renderRubricsSection(
         course: Course,
+        module: CourseModule,
         store: AppStore,
         accentNS: NSColor,
         softNS: NSColor,
         textAccentNS: NSColor,
         context: CoursePDFPageContext
     ) {
-        let linkedRubricIds = Set(course.gradeConfig.activities.map { $0.rubricId }.filter { !$0.isEmpty })
+        let activities = store.effectiveGradeConfig(for: module, in: course).activities
+        let linkedRubricIds = Set(activities.map { $0.rubricId }.filter { !$0.isEmpty })
         let rubricsToRender = store.state.rubrics.filter { linkedRubricIds.isEmpty || linkedRubricIds.contains($0.id) }
         let list = rubricsToRender.isEmpty ? store.state.rubrics : rubricsToRender
 

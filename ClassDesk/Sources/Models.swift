@@ -18,12 +18,12 @@ public enum AuthorAttribution {
     public static let authorName = "Guaira Jaramillo Nitoglia"
     public static let authorEmail = "guaira.jaramillo.nitoglia@gmail.com"
     public static let appName = "ClassDesk"
-    public static let appVersion = "26.11.2-019"
+    public static let appVersion = "26.12-001"
 
     /// Centralized channel indicator: 0 = Stable, 1 = Unstable / Beta
-    public static let isUnstableBuild: Int = 1
+    public static let isUnstableBuild: Int = 0
     /// Dynamic build type: "stable", "beta", or "internal"
-    public static let buildType: String = "beta"
+    public static let buildType: String = "stable"
 
     public static var isBeta: Bool {
         return isUnstableBuild == 1
@@ -442,6 +442,7 @@ public struct AppSettings: Codable, Equatable {
     public var customBackupDirectory: String = ""
     public var checkForUpdatesAutomatically: Bool = true
     public var includeBetaUpdates: Bool = false
+    public var stableChannelReset2612: Bool = false
     public var updateCheckFrequency: String = "startup" // "startup", "daily", "weekly", "manual"
     public var lastUpdateCheckDate: Double = 0.0
     public var onboardingCompleted: Bool = false
@@ -449,7 +450,7 @@ public struct AppSettings: Codable, Equatable {
     public init() {}
 
     enum CodingKeys: String, CodingKey {
-        case language, theme, sidebarMini, firstDayOfWeek, dateFormat, timeFormat, currency, passThreshold, defaultLessonDuration, defaultHourlyRate, defaultLessonDurationHours, defaultVatPercent, autoSyncAppleCalendar, calendarSyncMode, iCloudSyncEnabled, customBackupDirectory, checkForUpdatesAutomatically, includeBetaUpdates, updateCheckFrequency, lastUpdateCheckDate, onboardingCompleted
+        case language, theme, sidebarMini, firstDayOfWeek, dateFormat, timeFormat, currency, passThreshold, defaultLessonDuration, defaultHourlyRate, defaultLessonDurationHours, defaultVatPercent, autoSyncAppleCalendar, calendarSyncMode, iCloudSyncEnabled, customBackupDirectory, checkForUpdatesAutomatically, includeBetaUpdates, stableChannelReset2612, updateCheckFrequency, lastUpdateCheckDate, onboardingCompleted
     }
 
     public init(from decoder: Decoder) throws {
@@ -473,6 +474,7 @@ public struct AppSettings: Codable, Equatable {
         customBackupDirectory = c.flexString(.customBackupDirectory, default: "")
         checkForUpdatesAutomatically = c.flexBool(.checkForUpdatesAutomatically, default: true)
         includeBetaUpdates = c.flexBool(.includeBetaUpdates, default: false)
+        stableChannelReset2612 = c.flexBool(.stableChannelReset2612, default: false)
         updateCheckFrequency = c.flexString(.updateCheckFrequency, default: "startup")
         lastUpdateCheckDate = c.flexDouble(.lastUpdateCheckDate, default: 0.0)
         onboardingCompleted = c.flexBool(.onboardingCompleted, default: false)
@@ -498,6 +500,7 @@ public struct AppSettings: Codable, Equatable {
         customBackupDirectory = JSONDictHelper.str(dict["customBackupDirectory"], default: "")
         checkForUpdatesAutomatically = JSONDictHelper.bool(dict["checkForUpdatesAutomatically"], default: true)
         includeBetaUpdates = JSONDictHelper.bool(dict["includeBetaUpdates"], default: false)
+        stableChannelReset2612 = JSONDictHelper.bool(dict["stableChannelReset2612"], default: false)
         updateCheckFrequency = JSONDictHelper.str(dict["updateCheckFrequency"], default: "startup")
         lastUpdateCheckDate = JSONDictHelper.dbl(dict["lastUpdateCheckDate"], default: 0.0)
         onboardingCompleted = JSONDictHelper.bool(dict["onboardingCompleted"], default: false)
@@ -1202,9 +1205,12 @@ public struct CourseModule: Codable, Identifiable, Equatable {
     public var googleMeetUrl: String? = nil
     public var weekdays: [Int] = []
     public var billingContactIds: [String] = []
+    public var gradeConfig: GradeConfig? = nil
+    public var grades: [String: [String: Double]] = [:]
+    public var rubricEvaluations: [String: RubricEvaluationRecord] = [:]
 
     enum CodingKeys: String, CodingKey {
-        case id, name, description, startTime, endTime, scheduleNote, studentIds, dates, attendance, evaluateAttendance, attendanceWeight, attendanceMaxScore, billing, googleMeetUrl, weekdays, billingContactIds
+        case id, name, description, startTime, endTime, scheduleNote, studentIds, dates, attendance, evaluateAttendance, attendanceWeight, attendanceMaxScore, billing, googleMeetUrl, weekdays, billingContactIds, gradeConfig, grades, rubricEvaluations
     }
 
     public init(id: String = "sec-" + UUID().uuidString.prefix(6).lowercased(),
@@ -1222,7 +1228,10 @@ public struct CourseModule: Codable, Identifiable, Equatable {
                 billing: ModuleBilling? = ModuleBilling(),
                 googleMeetUrl: String? = nil,
                 weekdays: [Int] = [],
-                billingContactIds: [String] = []) {
+                billingContactIds: [String] = [],
+                gradeConfig: GradeConfig? = GradeConfig(),
+                grades: [String: [String: Double]] = [:],
+                rubricEvaluations: [String: RubricEvaluationRecord] = [:]) {
         self.id = id
         self.name = name
         self.description = description
@@ -1239,6 +1248,9 @@ public struct CourseModule: Codable, Identifiable, Equatable {
         self.googleMeetUrl = googleMeetUrl
         self.weekdays = weekdays
         self.billingContactIds = billingContactIds
+        self.gradeConfig = gradeConfig
+        self.grades = grades
+        self.rubricEvaluations = rubricEvaluations
     }
 
     public init(from decoder: Decoder) throws {
@@ -1271,6 +1283,25 @@ public struct CourseModule: Codable, Identifiable, Equatable {
         googleMeetUrl = c.flexOptString(.googleMeetUrl)
         weekdays = (try? c.decodeIfPresent([Int].self, forKey: .weekdays)) ?? []
         billingContactIds = (try? c.decodeIfPresent([String].self, forKey: .billingContactIds)) ?? []
+        gradeConfig = try? c.decodeIfPresent(GradeConfig.self, forKey: .gradeConfig)
+        if let exactGrades = try? c.decodeIfPresent([String: [String: Double]].self, forKey: .grades) {
+            grades = exactGrades
+        } else if let strGrades = try? c.decodeIfPresent([String: [String: String?]].self, forKey: .grades) {
+            var parsed: [String: [String: Double]] = [:]
+            for (stId, actMap) in strGrades {
+                var inner: [String: Double] = [:]
+                for (actId, valStr) in actMap {
+                    if let s = valStr?.replacingOccurrences(of: ",", with: "."), let d = Double(s) {
+                        inner[actId] = d
+                    }
+                }
+                parsed[stId] = inner
+            }
+            grades = parsed
+        } else {
+            grades = [:]
+        }
+        rubricEvaluations = (try? c.decodeIfPresent([String: RubricEvaluationRecord].self, forKey: .rubricEvaluations)) ?? [:]
     }
 
     public init(dict: [String: Any], fallbackIndex: Int = 1) {
@@ -1315,6 +1346,35 @@ public struct CourseModule: Codable, Identifiable, Equatable {
             weekdays = []
         }
         billingContactIds = JSONDictHelper.strArray(dict["billingContactIds"])
+        if let gcDict = dict["gradeConfig"] as? [String: Any] {
+            gradeConfig = GradeConfig(dict: gcDict)
+        } else {
+            gradeConfig = nil
+        }
+        var parsedModGrades: [String: [String: Double]] = [:]
+        if let rawGrades = dict["grades"] as? [String: Any] {
+            for (stId, actMapAny) in rawGrades {
+                if let actMap = actMapAny as? [String: Any] {
+                    var inner: [String: Double] = [:]
+                    for (actId, valAny) in actMap {
+                        if let d = JSONDictHelper.optDbl(valAny) {
+                            inner[actId] = d
+                        }
+                    }
+                    parsedModGrades[stId] = inner
+                }
+            }
+        }
+        grades = parsedModGrades
+        var parsedModRubEvals: [String: RubricEvaluationRecord] = [:]
+        if let rawEvals = dict["rubricEvaluations"] as? [String: Any] {
+            for (evalKey, recAny) in rawEvals {
+                if let recDict = recAny as? [String: Any] {
+                    parsedModRubEvals[evalKey] = RubricEvaluationRecord(dict: recDict)
+                }
+            }
+        }
+        rubricEvaluations = parsedModRubEvals
     }
 }
 
@@ -1749,6 +1809,7 @@ public struct Course: Codable, Identifiable, Equatable {
         gradeConfig = (try? c.decodeIfPresent(GradeConfig.self, forKey: .gradeConfig)) ?? GradeConfig()
         billingConfig = (try? c.decodeIfPresent(CourseBillingConfig.self, forKey: .billingConfig)) ?? CourseBillingConfig(billingInfo: BillingInfo(fullName: cName))
         formerStudentIds = (try? c.decodeIfPresent([String].self, forKey: .formerStudentIds)) ?? []
+        migrateLegacyGradesToModules()
     }
 
     public init(dict: [String: Any]) {
@@ -1823,6 +1884,105 @@ public struct Course: Codable, Identifiable, Equatable {
         }
 
         formerStudentIds = JSONDictHelper.strArray(dict["formerStudentIds"])
+        migrateLegacyGradesToModules()
+    }
+
+    public mutating func migrateLegacyGradesToModules() {
+        let hasUnmigratedModule = levels.contains { $0.modules.contains { $0.gradeConfig == nil } }
+        let hasLegacyData = !gradeConfig.activities.isEmpty || !grades.isEmpty || !rubricEvaluations.isEmpty
+        guard hasUnmigratedModule || hasLegacyData else { return }
+
+        var allMods: [(li: Int, mi: Int)] = []
+        for li in levels.indices {
+            for mi in levels[li].modules.indices {
+                allMods.append((li, mi))
+                if levels[li].modules[mi].gradeConfig == nil {
+                    let mod = levels[li].modules[mi]
+                    levels[li].modules[mi].gradeConfig = GradeConfig(
+                        calcMethod: gradeConfig.calcMethod,
+                        minPass: gradeConfig.minPass,
+                        evaluateAttendance: mod.evaluateAttendance ?? gradeConfig.evaluateAttendance,
+                        attendanceWeight: mod.attendanceWeight ?? gradeConfig.attendanceWeight,
+                        attendanceMaxScore: mod.attendanceMaxScore ?? gradeConfig.attendanceMaxScore,
+                        activities: []
+                    )
+                }
+            }
+        }
+
+        if !allMods.isEmpty && !gradeConfig.activities.isEmpty {
+            for act in gradeConfig.activities {
+                var chosen: (li: Int, mi: Int)? = nil
+                if allMods.count == 1 {
+                    chosen = allMods[0]
+                } else if !act.startDate.isEmpty || !act.endDate.isEmpty {
+                    let aStart = String((act.startDate.isEmpty ? act.endDate : act.startDate).prefix(10))
+                    let aEnd = String((act.endDate.isEmpty ? act.startDate : act.endDate).prefix(10))
+                    var bestHits = 0
+                    for pair in allMods {
+                        let isoDates = levels[pair.li].modules[pair.mi].dates.map { String($0.prefix(10)) }
+                        let hits = isoDates.filter { $0 >= aStart && $0 <= aEnd }.count
+                        if hits > bestHits {
+                            bestHits = hits
+                            chosen = pair
+                        }
+                    }
+                    if chosen == nil {
+                        for pair in allMods {
+                            let sorted = levels[pair.li].modules[pair.mi].dates.map { String($0.prefix(10)) }.sorted()
+                            if let mStart = sorted.first, let mEnd = sorted.last, aStart <= mEnd && aEnd >= mStart {
+                                chosen = pair
+                                break
+                            }
+                        }
+                    }
+                }
+
+                if chosen == nil && act.createdAt.count >= 10 {
+                    let cDate = String(act.createdAt.prefix(10))
+                    for pair in allMods {
+                        let sorted = levels[pair.li].modules[pair.mi].dates.map { String($0.prefix(10)) }.sorted()
+                        if let mStart = sorted.first, let mEnd = sorted.last, cDate >= mStart && cDate <= mEnd {
+                            chosen = pair
+                            break
+                        }
+                    }
+                }
+
+                if chosen == nil {
+                    let gradedSids = grades.compactMap { (sid, gMap) in gMap[act.id] != nil ? sid : nil }
+                    if !gradedSids.isEmpty {
+                        var bestCount = 0
+                        for pair in allMods {
+                            let enrolled = Set(levels[pair.li].modules[pair.mi].studentIds)
+                            let count = gradedSids.filter { enrolled.contains($0) }.count
+                            if count > bestCount {
+                                bestCount = count
+                                chosen = pair
+                            }
+                        }
+                    }
+                }
+
+                let target = chosen ?? allMods[0]
+                if levels[target.li].modules[target.mi].gradeConfig?.activities.contains(where: { $0.id == act.id }) != true {
+                    levels[target.li].modules[target.mi].gradeConfig?.activities.append(act)
+                }
+                for (sid, gMap) in grades {
+                    if let val = gMap[act.id] {
+                        levels[target.li].modules[target.mi].grades[sid, default: [:]][act.id] = val
+                    }
+                }
+                let suffix = "_\(act.id)"
+                for (rKey, rVal) in rubricEvaluations where rKey.hasSuffix(suffix) {
+                    levels[target.li].modules[target.mi].rubricEvaluations[rKey] = rVal
+                }
+            }
+        }
+
+        gradeConfig.activities = []
+        grades = [:]
+        rubricEvaluations = [:]
     }
 }
 
@@ -2070,6 +2230,12 @@ public struct AppState: Codable, Equatable {
     ]
 
     public static let defaultChangelog: [ChangelogEntry] = [
+        ChangelogEntry(version: "26.12-001", date: "2026-12-01", changes: [
+            "Canale Ufficiale Stabile e release mensile (26.12-001): migrazione automatica silenziosa al canale Stabile (riattivabile manualmente) e badge uniformati su macOS, Windows e HubDesk.",
+            "Livelli e Moduli precedenti: mantenuta la selezione aperta anche durante la sincronizzazione in background o al cambio di finestra.",
+            "Voti isolati per modulo e media aggiornata in tempo reale ad ogni cifra inserita (le caselle vuote contano correttamente come 0).",
+            "Fatturazione completa con sconto per ora o sul totale, personalizzazioni per singola lezione preservate ed esportazione PNG con mini-calendario."
+        ]),
         ChangelogEntry(version: "26.11.1-017", date: "2026-11-06", changes: [
             "Barre superiori native con trasparenza liquida macOS 27: selezione rapida di livello e modulo tramite menu a comparsa.",
             "Allineamento generatore di lezioni ricorrenti e calendario tra Windows e macOS.",

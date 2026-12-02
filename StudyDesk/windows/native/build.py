@@ -14,16 +14,30 @@ def version():
     return re.search(r"APP_VERSION\s*=\s*['\"]([^'\"]+)", t).group(1)
 
 
+def build_type():
+    t = open(os.path.join(ROOT, "app", "js", "core", "version.js"), encoding="utf-8").read()
+    m = re.search(r"APP_BUILD_TYPE\s*=\s*['\"]([^'\"]+)", t)
+    return m.group(1).lower() if m else "stable"
+
+
+def version_tuple(v):
+    base, _, rev = str(v).partition("-")
+    bp = [int(x) for x in re.findall(r"\d+", base)]
+    while len(bp) < 3:
+        bp.append(0)
+    r = int(re.sub(r"\D", "", rev) or 0)
+    return f"{bp[0]},{bp[1]},{bp[2]},{r}"
+
+
 def build(out=None):
     v = version()
+    b_type = build_type()
     out = out or os.path.join(ROOT, "dist", f"StudyDesk-{v}-win-x64.exe")
     os.makedirs(os.path.dirname(out), exist_ok=True)
     zig = shutil.which("zig") or os.path.expanduser("~/.local/bin/zig")
     work = tempfile.mkdtemp(prefix="sd-native-")
     shutil.copy(os.path.join(ROOT, "build", "icon.ico"), os.path.join(work, "app.ico"))
-    nums = [int(x) for x in re.findall(r"\d+", v)]
-    while len(nums) < 4: nums.append(0)
-    vt = ",".join(str(x) for x in nums[:4])
+    vt = version_tuple(v)
     open(os.path.join(work, "app.rc"), "w", encoding="utf-8").write(f"""#include <winver.h>
 1 ICON "app.ico"
 1 24 "app.manifest"
@@ -59,7 +73,7 @@ END
     shutil.copy(os.path.join(HERE, "app.manifest"), os.path.join(work, "app.manifest"))
     exe = os.path.join(work, "StudyDesk.exe")
     subprocess.run([zig, "c++", "-target", "x86_64-windows", "-municode", "-Wl,--subsystem,windows", "-O2", "-std=c++17",
-                    f'-DBUNDLED_APP_VERSION=L"{v}"', '-DBUNDLED_BUILD_TYPE=L"beta"', "-I", INCLUDE, os.path.join(HERE, "studydesk_native.cpp"), os.path.join(work, "app.rc"),
+                    f'-DBUNDLED_APP_VERSION=L"{v}"', f'-DBUNDLED_BUILD_TYPE=L"{b_type}"', "-I", INCLUDE, os.path.join(HERE, "studydesk_native.cpp"), os.path.join(work, "app.rc"),
                     "-o", exe, "-lole32", "-loleaut32", "-luser32", "-lshlwapi", "-lshell32", "-lcomctl32", "-lcomdlg32", "-ladvapi32",
                     "-lversion", "-lgdi32", "-lws2_32"], check=True, cwd=work)
     app = os.path.join(ROOT, "app")

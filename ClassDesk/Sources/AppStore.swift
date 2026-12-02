@@ -371,11 +371,25 @@ public final class AppStore {
         guard state.courses.indices.contains(courseIndex) else { return }
         recordUndoSnapshot()
         let course = state.courses[courseIndex]
+        var ownerModId: String? = nil
+        for li in course.levels.indices {
+            for mi in course.levels[li].modules.indices {
+                if let gc = course.levels[li].modules[mi].gradeConfig,
+                   gc.activities.contains(where: { $0.id == activity.id }) {
+                    ownerModId = course.levels[li].modules[mi].id
+                    state.courses[courseIndex].levels[li].modules[mi].gradeConfig?.activities.removeAll { $0.id == activity.id }
+                }
+            }
+        }
+        if ownerModId == nil {
+            ownerModId = getActiveModule(for: course)?.id
+        }
         let binItem = DeletedBinItem(
             itemType: "activity",
             title: activity.name,
             subtitle: "\(course.name) • \(String(format: "%.0f", activity.weight))%",
             courseId: course.id,
+            sectionId: ownerModId,
             payloadJSON: encodeToJSONString(activity)
         )
         state.deletedItems.insert(binItem, at: 0)
@@ -426,7 +440,38 @@ public final class AppStore {
             if let act = try? decoder.decode(ActivityItem.self, from: data) {
                 let targetIdx = state.courses.firstIndex(where: { $0.id == item.courseId }) ?? activeCourseIndex
                 if let cIdx = targetIdx {
-                    if !state.courses[cIdx].gradeConfig.activities.contains(where: { $0.id == act.id }) {
+                    var targetLoc: (Int, Int)? = nil
+                    if let secId = item.sectionId {
+                        for li in state.courses[cIdx].levels.indices {
+                            if let mi = state.courses[cIdx].levels[li].modules.firstIndex(where: { $0.id == secId }) {
+                                targetLoc = (li, mi)
+                                break
+                            }
+                        }
+                    }
+                    if targetLoc == nil, let activeMod = getActiveModule(for: state.courses[cIdx]) {
+                        for li in state.courses[cIdx].levels.indices {
+                            if let mi = state.courses[cIdx].levels[li].modules.firstIndex(where: { $0.id == activeMod.id }) {
+                                targetLoc = (li, mi)
+                                break
+                            }
+                        }
+                    }
+                    if let (li, mi) = targetLoc {
+                        if state.courses[cIdx].levels[li].modules[mi].gradeConfig == nil {
+                            state.courses[cIdx].levels[li].modules[mi].gradeConfig = GradeConfig(
+                                calcMethod: state.courses[cIdx].gradeConfig.calcMethod,
+                                minPass: state.courses[cIdx].gradeConfig.minPass,
+                                evaluateAttendance: state.courses[cIdx].levels[li].modules[mi].evaluateAttendance ?? state.courses[cIdx].gradeConfig.evaluateAttendance,
+                                attendanceWeight: state.courses[cIdx].levels[li].modules[mi].attendanceWeight ?? state.courses[cIdx].gradeConfig.attendanceWeight,
+                                attendanceMaxScore: state.courses[cIdx].levels[li].modules[mi].attendanceMaxScore ?? state.courses[cIdx].gradeConfig.attendanceMaxScore,
+                                activities: []
+                            )
+                        }
+                        if state.courses[cIdx].levels[li].modules[mi].gradeConfig?.activities.contains(where: { $0.id == act.id }) != true {
+                            state.courses[cIdx].levels[li].modules[mi].gradeConfig?.activities.append(act)
+                        }
+                    } else if !state.courses[cIdx].gradeConfig.activities.contains(where: { $0.id == act.id }) {
                         state.courses[cIdx].gradeConfig.activities.append(act)
                     }
                 }
@@ -606,6 +651,10 @@ public final class AppStore {
         }
         state.version = AuthorAttribution.appVersion
         state.changelog = AppState.defaultChangelog
+        if !AuthorAttribution.isBeta && !state.settings.stableChannelReset2612 {
+            state.settings.includeBetaUpdates = false
+            state.settings.stableChannelReset2612 = true
+        }
 
         var usedColors = Set<String>()
         for i in state.courses.indices {
@@ -643,6 +692,7 @@ public final class AppStore {
                     )
                 }
             }
+            state.courses[i].migrateLegacyGradesToModules()
         }
         syncAllStudentsLevels()
         persist()
@@ -722,7 +772,7 @@ public final class AppStore {
         temporarilyInspectedArchivedCourseId = courseId
         state.courses[idx].archived = false
         state.activeCourseId = courseId
-        selectLatestLevelAndModule(for: state.courses[idx])
+        ensureValidLevelAndModule(for: state.courses[idx])
         currentTab = .attendance
     }
 
@@ -764,7 +814,7 @@ public final class AppStore {
             temporarilyInspectedArchivedCourseId = nil
             previousActiveCourseIdBeforeInspection = nil
         }
-        selectLatestLevelAndModule(for: state.courses[cIdx])
+        ensureValidLevelAndModule(for: state.courses[cIdx])
         persist()
         showToast("\(t("restoreCourseBtn")): \(state.courses[cIdx].name)")
     }
@@ -793,6 +843,30 @@ public final class AppStore {
         activeLevelByCourse[course.id] = lastLvl.id
         if let lastMod = lastLvl.modules.last {
             activeModuleByLevel["\(course.id)_\(lastLvl.id)"] = lastMod.id
+        }
+    }
+
+    /// Preserves the user's currently selected level and module if they still exist in `course`;
+    /// falls back to the latest level/module only when unset or removed.
+    public func ensureValidLevelAndModule(for course: Course) {
+        guard !course.levels.isEmpty else { return }
+        let chosenLevel: CourseLevel
+        if let existingLvlId = activeLevelByCourse[course.id],
+           let foundLvl = course.levels.first(where: { $0.id == existingLvlId }) {
+            chosenLevel = foundLvl
+        } else if let lastLvl = course.levels.last {
+            chosenLevel = lastLvl
+            activeLevelByCourse[course.id] = lastLvl.id
+        } else {
+            return
+        }
+        let modKey = "\(course.id)_\(chosenLevel.id)"
+        if let existingModId = activeModuleByLevel[modKey],
+           chosenLevel.modules.contains(where: { $0.id == existingModId }) {
+            return
+        }
+        if let lastMod = chosenLevel.modules.last {
+            activeModuleByLevel[modKey] = lastMod.id
         }
     }
 
@@ -841,7 +915,7 @@ public final class AppStore {
         rearchiveTemporarilyInspectedCourseIfNeeded(exceptCourseId: courseId)
         guard let c = state.courses.first(where: { $0.id == courseId }) else { return }
         state.activeCourseId = c.id
-        selectLatestLevelAndModule(for: c)
+        ensureValidLevelAndModule(for: c)
         if let t = tab {
             currentTab = t
         } else if currentTab == .home {
@@ -1385,7 +1459,7 @@ public final class AppStore {
             let fallbackLvl = CourseLevel(code: state.courses[cIdx].level, name: state.courses[cIdx].level, modules: [fallbackMod])
             state.courses[cIdx].levels = [fallbackLvl]
         }
-        selectLatestLevelAndModule(for: state.courses[cIdx])
+        ensureValidLevelAndModule(for: state.courses[cIdx])
         persist()
         showToast("🗑️ Livello eliminato")
     }
@@ -1411,11 +1485,64 @@ public final class AppStore {
         showToast("🗑️ Modulo eliminato")
     }
 
+    public func effectiveGradeConfig(for module: CourseModule?, in course: Course) -> GradeConfig {
+        let mod = module ?? getActiveModule(for: course)
+        return mod?.gradeConfig ?? course.gradeConfig
+    }
+
+    public func previousModuleWithActivities(in course: Course, excludingModuleId: String) -> CourseModule? {
+        let allMods = course.levels.flatMap { $0.modules }
+        if let curIdx = allMods.firstIndex(where: { $0.id == excludingModuleId }) {
+            for idx in stride(from: curIdx - 1, through: 0, by: -1) {
+                let m = allMods[idx]
+                if !(m.gradeConfig?.activities.isEmpty ?? true) {
+                    return m
+                }
+            }
+        }
+        return allMods.last(where: { $0.id != excludingModuleId && !($0.gradeConfig?.activities.isEmpty ?? true) })
+    }
+
+    public func importActivitiesFromPreviousModule(courseIndex: Int, levelIndex: Int, moduleIndex: Int) {
+        guard state.courses.indices.contains(courseIndex),
+              state.courses[courseIndex].levels.indices.contains(levelIndex),
+              state.courses[courseIndex].levels[levelIndex].modules.indices.contains(moduleIndex) else { return }
+        let course = state.courses[courseIndex]
+        if course.archived || isInspectingArchivedCourse { return }
+        let mod = state.courses[courseIndex].levels[levelIndex].modules[moduleIndex]
+        guard let sourceMod = previousModuleWithActivities(in: course, excludingModuleId: mod.id),
+              let srcConfig = sourceMod.gradeConfig, !srcConfig.activities.isEmpty else { return }
+
+        recordUndoSnapshot()
+        var targetCfg = mod.gradeConfig ?? GradeConfig(
+            calcMethod: srcConfig.calcMethod,
+            minPass: srcConfig.minPass,
+            evaluateAttendance: mod.evaluateAttendance ?? srcConfig.evaluateAttendance,
+            attendanceWeight: mod.attendanceWeight ?? srcConfig.attendanceWeight,
+            attendanceMaxScore: mod.attendanceMaxScore ?? srcConfig.attendanceMaxScore,
+            activities: []
+        )
+        for act in srcConfig.activities {
+            var copy = act
+            copy.id = "act-" + UUID().uuidString.prefix(6).lowercased()
+            copy.startDate = ""
+            copy.endDate = ""
+            copy.createdAt = AppDateFormatters.currentIsoString()
+            targetCfg.activities.append(copy)
+        }
+        targetCfg.calcMethod = srcConfig.calcMethod
+        targetCfg.minPass = srcConfig.minPass
+        state.courses[courseIndex].levels[levelIndex].modules[moduleIndex].gradeConfig = targetCfg
+        persist()
+        showToast("Attività importate da \(sourceMod.name) (senza voti)")
+    }
+
     public func getAttendanceMaxScore(course: Course, module: CourseModule? = nil) -> Double {
-        if let mod = module ?? getActiveModule(for: course), let ms = mod.attendanceMaxScore, ms > 0 {
+        let mod = module ?? getActiveModule(for: course)
+        if let mod, let ms = mod.attendanceMaxScore, ms > 0 {
             return ms
         }
-        return max(1.0, course.gradeConfig.attendanceMaxScore)
+        return max(1.0, effectiveGradeConfig(for: mod, in: course).attendanceMaxScore)
     }
 
     public func getStudentAttendanceEvalInfo(course: Course, studentId: String, module: CourseModule? = nil) -> AttendanceEvalInfo {
@@ -1455,51 +1582,54 @@ public final class AppStore {
     }
 
     public func isAttendanceEvaluationEnabled(course: Course, module: CourseModule? = nil) -> Bool {
-        if let mod = module ?? getActiveModule(for: course), let flag = mod.evaluateAttendance {
+        let mod = module ?? getActiveModule(for: course)
+        if let mod, let flag = mod.evaluateAttendance {
             return flag
         }
-        return course.gradeConfig.evaluateAttendance
+        return effectiveGradeConfig(for: mod, in: course).evaluateAttendance
     }
 
     public func getAttendanceWeight(course: Course, module: CourseModule? = nil) -> Double {
-        if let mod = module ?? getActiveModule(for: course), let w = mod.attendanceWeight {
+        let mod = module ?? getActiveModule(for: course)
+        if let mod, let w = mod.attendanceWeight {
             return max(0, w)
         }
-        return max(0, course.gradeConfig.attendanceWeight)
+        return max(0, effectiveGradeConfig(for: mod, in: course).attendanceWeight)
     }
 
     public func areAllStudentGradesPresent(course: Course, studentId: String, module: CourseModule? = nil) -> Bool {
-        let acts = course.gradeConfig.activities
-        let evalAtt = isAttendanceEvaluationEnabled(course: course, module: module)
+        let mod = module ?? getActiveModule(for: course)
+        let acts = effectiveGradeConfig(for: mod, in: course).activities
+        let evalAtt = isAttendanceEvaluationEnabled(course: course, module: mod)
         if acts.isEmpty && !evalAtt { return false }
-        let stGrades = course.grades[studentId] ?? [:]
+        let stGrades = mod?.grades[studentId] ?? [:]
         for act in acts {
             if stGrades[act.id] == nil { return false }
         }
         if evalAtt {
-            let attInfo = getStudentAttendanceEvalInfo(course: course, studentId: studentId, module: module)
+            let attInfo = getStudentAttendanceEvalInfo(course: course, studentId: studentId, module: mod)
             if !attInfo.isComplete { return false }
         }
         return true
     }
 
     public func calculateStudentCourseAverage(course: Course, studentId: String, module: CourseModule? = nil) -> Double? {
-        let cfg = course.gradeConfig
+        let mod = module ?? getActiveModule(for: course)
+        let cfg = effectiveGradeConfig(for: mod, in: course)
         let acts = cfg.activities
-        let stGrades = course.grades[studentId] ?? [:]
-        let evalAtt = isAttendanceEvaluationEnabled(course: course, module: module)
-        let attWeight = getAttendanceWeight(course: course, module: module)
-        let attInfo = getStudentAttendanceEvalInfo(course: course, studentId: studentId, module: module)
+        let stGrades = mod?.grades[studentId] ?? [:]
+        let evalAtt = isAttendanceEvaluationEnabled(course: course, module: mod)
+        let attWeight = getAttendanceWeight(course: course, module: mod)
+        let attInfo = getStudentAttendanceEvalInfo(course: course, studentId: studentId, module: mod)
         let attScore: Double? = (evalAtt && attInfo.isComplete) ? attInfo.score : nil
 
         if cfg.calcMethod == "weighted" {
             var wSum = 0.0
             var wTotal = 0.0
-            for a in acts {
-                if let g = stGrades[a.id], a.weight > 0 {
-                    wSum += g * a.weight
-                    wTotal += a.weight
-                }
+            for a in acts where a.weight > 0 {
+                let g = stGrades[a.id] ?? 0.0
+                wSum += g * a.weight
+                wTotal += a.weight
             }
             if let aScore = attScore, attWeight > 0 {
                 wSum += aScore * attWeight
@@ -1508,12 +1638,7 @@ public final class AppStore {
             guard wTotal > 0 else { return nil }
             return ((wSum / wTotal) * 100).rounded() / 100
         } else {
-            var vals: [Double] = []
-            for a in acts {
-                if let g = stGrades[a.id] {
-                    vals.append(g)
-                }
-            }
+            var vals: [Double] = acts.map { stGrades[$0.id] ?? 0.0 }
             if let aScore = attScore {
                 if attWeight > 0 && !vals.isEmpty {
                     let actAvg = vals.reduce(0, +) / Double(vals.count)

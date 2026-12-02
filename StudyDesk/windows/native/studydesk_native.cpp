@@ -53,7 +53,7 @@
 #define BUNDLED_APP_VERSION L"0.0.0-000"
 #endif
 #ifndef BUNDLED_BUILD_TYPE
-#define BUNDLED_BUILD_TYPE L"beta"
+#define BUNDLED_BUILD_TYPE L"stable"
 #endif
 
 static const wchar_t *APP_NAME = L"StudyDesk";

@@ -6,6 +6,12 @@ Rilasciato sotto licenza **GNU General Public License v3.0 (GPL-3.0)**.
 
 ---
 
+## [26.12-001] – 2026-12-01 (Canale: Stabile)
+
+### 🚀 Miglioramenti e Correzioni
+- **Suite Unificata Stabile**: NoteDesk è incluso stabilmente negli installer unificati macOS e Windows (`Classroom Tools 26.12-001`), con badge `S` e stato di canale allineati su macOS, Windows WebView2 e HubDesk.
+- **Qualità e Sincronizzazione**: consolidamento di zoom vettoriale Retina/Metal, strumento testo senza duplicazioni, supporto Surface Pen su Windows e sincronizzazione in tempo reale della lavagna.
+
 ## [26.11.2-016] – 2026-11-16 (Canale: BETA)
 
 ### 🚀 Miglioramenti e Correzioni

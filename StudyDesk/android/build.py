@@ -98,8 +98,9 @@ def build():
         os.makedirs(gen_dir, exist_ok=True)
         flats = [os.path.join(compiled_res, x) for x in os.listdir(compiled_res) if x.endswith(".flat")]
         ver = get_version()
-        m = re.match(r"^(\d+)\.(\d+)\.(\d+)-(\d+)$", ver)
-        v_code = int(f"{int(m.group(1)):02d}{int(m.group(2)):02d}{int(m.group(3)):02d}{int(m.group(4)):03d}") if m else 1
+        m = re.match(r"^(\d+)\.(\d+)(?:\.(\d+))?-(\d+)$", ver)
+        patch = int(m.group(3)) if (m and m.group(3)) else 0
+        v_code = int(f"{int(m.group(1)):02d}{int(m.group(2)):02d}{patch:02d}{int(m.group(4)):03d}") if m else 1
         subprocess.run([
             AAPT2, "link", "-I", ANDROID_JAR, "--manifest", manifest,
             "--version-code", str(v_code), "--version-name", ver,

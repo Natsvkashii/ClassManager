@@ -47,7 +47,7 @@
 #define BUNDLED_APP_VERSION L"0.0.0-000"
 #endif
 #ifndef BUNDLED_APP_BUILD_TYPE
-#define BUNDLED_APP_BUILD_TYPE L"beta"
+#define BUNDLED_APP_BUILD_TYPE L"stable"
 #endif
 static const wchar_t *APP_VERSION = BUNDLED_APP_VERSION;
 static const wchar_t *APP_BUILD_TYPE = BUNDLED_APP_BUILD_TYPE;

@@ -1330,6 +1330,9 @@ body, html {
   color: var(--navy-dark);
 }
 .version-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   background: #EBF5FF;
   color: var(--accent);
   padding: 3px 8px;
@@ -1337,6 +1340,10 @@ body, html {
   font-size: 12px;
   font-weight: 600;
 }
+.channel-dot { display: inline-grid; place-items: center; width: 14px; height: 14px; border-radius: 50%; font-size: 9px; font-weight: 900; line-height: 1; flex-shrink: 0; }
+.channel-dot.badge-s { background: #10b981; color: #fff; }
+.channel-dot.badge-beta { background: #f59e0b; color: #000; }
+.channel-dot.badge-i { background: #ef4444; color: #fff; }
 .credits-details {
   text-align: left;
   font-size: 13px;

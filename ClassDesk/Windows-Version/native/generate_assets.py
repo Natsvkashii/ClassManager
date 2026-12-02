@@ -38,22 +38,26 @@ import re
 
 def get_app_version_and_channel():
     models_swift = os.path.join(REPO_ROOT, 'Sources', 'Models.swift')
-    ver = "26.10.4-018"
-    channel = "UNSTABLE"
+    ver = "26.12-001"
+    channel = "STABLE"
+    build_type = "stable"
     if os.path.exists(models_swift):
         with open(models_swift, 'r', encoding='utf-8') as f:
             c = f.read()
         m_v = re.search(r'public\s+static\s+let\s+appVersion\s*=\s*"([^"]+)"', c)
         if m_v:
             ver = m_v.group(1)
-        m_ch = re.search(r'public\s+static\s+let\s+appChannel\s*=\s*"([^"]+)"', c)
-        if m_ch:
-            channel = m_ch.group(1).upper()
-    return ver, channel
+        m_flag = re.search(r'public\s+static\s+let\s+isUnstableBuild\s*:\s*Int\s*=\s*(\d+)', c)
+        if m_flag:
+            channel = "UNSTABLE" if int(m_flag.group(1)) == 1 else "STABLE"
+        m_bt = re.search(r'public\s+static\s+let\s+buildType\s*:\s*String\s*=\s*"([^"]+)"', c)
+        if m_bt:
+            build_type = m_bt.group(1).lower()
+    return ver, channel, build_type
 
 def main():
     print(f"Bundling assets into {OUTPUT_HEADER_PATH}...")
-    ver, channel = get_app_version_and_channel()
+    ver, channel, build_type = get_app_version_and_channel()
     if channel == "STABLE":
         window_title = f"ClassDesk v{ver}"
     else:
@@ -65,6 +69,7 @@ def main():
         out_fp.write('#include <stddef.h>\n\n')
         out_fp.write(f'#define BUNDLED_APP_VERSION L"{ver}"\n')
         out_fp.write(f'#define BUNDLED_APP_CHANNEL L"{channel}"\n')
+        out_fp.write(f'#define BUNDLED_APP_BUILD_TYPE L"{build_type}"\n')
         out_fp.write(f'#define BUNDLED_WINDOW_TITLE L"{window_title}"\n\n')
         
         file_to_c_array('ASSET_INDEX_HTML', INDEX_HTML_PATH, out_fp)

@@ -276,8 +276,26 @@ public struct LevelFormSheet: View {
                         store.state.courses[cIdx].levels[lIdx].name = code
                         store.state.courses[cIdx].levels[lIdx].sublevel = sublevel.trimmingCharacters(in: .whitespaces)
                     } else {
-                        let prevStudents = store.getActiveModule(for: store.state.courses[cIdx])?.studentIds ?? []
-                        let mod = CourseModule(name: "M1", studentIds: prevStudents)
+                        let activeCourse = store.state.courses[cIdx]
+                        let activeMod = store.getActiveModule(for: activeCourse)
+                        let prevStudents = activeMod?.studentIds ?? []
+                        let baseGradeCfg = store.effectiveGradeConfig(for: activeMod, in: activeCourse)
+                        let freshGradeCfg = GradeConfig(
+                            calcMethod: baseGradeCfg.calcMethod,
+                            minPass: baseGradeCfg.minPass,
+                            evaluateAttendance: baseGradeCfg.evaluateAttendance,
+                            attendanceWeight: baseGradeCfg.attendanceWeight,
+                            attendanceMaxScore: baseGradeCfg.attendanceMaxScore,
+                            activities: []
+                        )
+                        let mod = CourseModule(
+                            name: "M1",
+                            studentIds: prevStudents,
+                            evaluateAttendance: freshGradeCfg.evaluateAttendance,
+                            attendanceWeight: freshGradeCfg.attendanceWeight,
+                            attendanceMaxScore: freshGradeCfg.attendanceMaxScore,
+                            gradeConfig: freshGradeCfg
+                        )
                         let newLvl = CourseLevel(
                             id: "lvl-" + UUID().uuidString.prefix(6).lowercased(),
                             code: code,
@@ -420,14 +438,28 @@ public struct ModuleFormSheet: View {
                         store.state.courses[cIdx].levels[lIdx].modules[mIdx].description = desc.trimmingCharacters(in: .whitespaces)
                         store.state.courses[cIdx].levels[lIdx].modules[mIdx].googleMeetUrl = finalMeet
                     } else {
-                        let activeMod = store.getActiveModule(for: store.state.courses[cIdx]) ?? store.state.courses[cIdx].levels[lIdx].modules.last
+                        let activeCourse = store.state.courses[cIdx]
+                        let activeMod = store.getActiveModule(for: activeCourse) ?? activeCourse.levels[lIdx].modules.last
                         let prevStudents = activeMod?.studentIds ?? []
-                        let nextIdx = store.state.courses[cIdx].levels[lIdx].modules.count + 1
+                        let baseGradeCfg = store.effectiveGradeConfig(for: activeMod, in: activeCourse)
+                        let freshGradeCfg = GradeConfig(
+                            calcMethod: baseGradeCfg.calcMethod,
+                            minPass: baseGradeCfg.minPass,
+                            evaluateAttendance: baseGradeCfg.evaluateAttendance,
+                            attendanceWeight: baseGradeCfg.attendanceWeight,
+                            attendanceMaxScore: baseGradeCfg.attendanceMaxScore,
+                            activities: []
+                        )
+                        let nextIdx = activeCourse.levels[lIdx].modules.count + 1
                         var newMod = CourseModule(
                             name: cleanName.isEmpty ? "M\(nextIdx)" : cleanName,
                             description: desc.trimmingCharacters(in: .whitespaces),
                             studentIds: prevStudents,
-                            googleMeetUrl: finalMeet
+                            evaluateAttendance: freshGradeCfg.evaluateAttendance,
+                            attendanceWeight: freshGradeCfg.attendanceWeight,
+                            attendanceMaxScore: freshGradeCfg.attendanceMaxScore,
+                            googleMeetUrl: finalMeet,
+                            gradeConfig: freshGradeCfg
                         )
                         if let prevBilling = activeMod?.billing {
                             newMod.billing = ModuleBilling(
@@ -1458,7 +1490,7 @@ public struct ActivityFormSheet: View {
     }
 
     private func saveActivity() {
-        guard let cIdx = store.activeCourseIndex else { return }
+        guard let (cIdx, lIdx, mIdx) = store.activeIndices() else { return }
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return }
 
@@ -1480,18 +1512,24 @@ public struct ActivityFormSheet: View {
             createdAt: editingActivity?.createdAt ?? AppDateFormatters.currentIsoString()
         )
 
+        if store.state.courses[cIdx].levels[lIdx].modules[mIdx].gradeConfig == nil {
+            store.state.courses[cIdx].levels[lIdx].modules[mIdx].gradeConfig = store.effectiveGradeConfig(
+                for: store.state.courses[cIdx].levels[lIdx].modules[mIdx],
+                in: store.state.courses[cIdx]
+            )
+        }
         if let existing = editingActivity,
-           let aIdx = store.state.courses[cIdx].gradeConfig.activities.firstIndex(where: { $0.id == existing.id }) {
-            store.state.courses[cIdx].gradeConfig.activities[aIdx] = item
+           let aIdx = store.state.courses[cIdx].levels[lIdx].modules[mIdx].gradeConfig?.activities.firstIndex(where: { $0.id == existing.id }) {
+            store.state.courses[cIdx].levels[lIdx].modules[mIdx].gradeConfig?.activities[aIdx] = item
         } else {
-            store.state.courses[cIdx].gradeConfig.activities.append(item)
+            store.state.courses[cIdx].levels[lIdx].modules[mIdx].gradeConfig?.activities.append(item)
         }
         store.persist()
         dismiss()
     }
 
     private func saveDraftAndGoToRubrics() {
-        guard let cIdx = store.activeCourseIndex else { return }
+        guard let (cIdx, lIdx, mIdx) = store.activeIndices() else { return }
         let rawTitle = name.trimmingCharacters(in: .whitespaces)
         let finalTitle = rawTitle.isEmpty ? "Nuova Attività (Bozza)" : rawTitle
 
@@ -1513,11 +1551,17 @@ public struct ActivityFormSheet: View {
             createdAt: editingActivity?.createdAt ?? AppDateFormatters.currentIsoString()
         )
 
+        if store.state.courses[cIdx].levels[lIdx].modules[mIdx].gradeConfig == nil {
+            store.state.courses[cIdx].levels[lIdx].modules[mIdx].gradeConfig = store.effectiveGradeConfig(
+                for: store.state.courses[cIdx].levels[lIdx].modules[mIdx],
+                in: store.state.courses[cIdx]
+            )
+        }
         if let existing = editingActivity,
-           let aIdx = store.state.courses[cIdx].gradeConfig.activities.firstIndex(where: { $0.id == existing.id }) {
-            store.state.courses[cIdx].gradeConfig.activities[aIdx] = item
+           let aIdx = store.state.courses[cIdx].levels[lIdx].modules[mIdx].gradeConfig?.activities.firstIndex(where: { $0.id == existing.id }) {
+            store.state.courses[cIdx].levels[lIdx].modules[mIdx].gradeConfig?.activities[aIdx] = item
         } else {
-            store.state.courses[cIdx].gradeConfig.activities.append(item)
+            store.state.courses[cIdx].levels[lIdx].modules[mIdx].gradeConfig?.activities.append(item)
         }
         store.persist()
         dismiss()
@@ -1729,8 +1773,11 @@ public struct StudentRubricEvalSheet: View {
     @State private var notes: String = ""
 
     public var body: some View {
-        let course = store.activeCourse
-        let act = course?.gradeConfig.activities.first(where: { $0.id == activityId })
+        let indices = store.activeIndices()
+        let activeCourse = indices.map { store.state.courses[$0.courseIdx] } ?? store.activeCourse
+        let activeMod = indices.map { store.state.courses[$0.courseIdx].levels[$0.levelIdx].modules[$0.moduleIdx] }
+        let modActivities = activeCourse.map { store.effectiveGradeConfig(for: activeMod, in: $0).activities } ?? []
+        let act = modActivities.first(where: { $0.id == activityId })
         let rubric = store.state.rubrics.first(where: { $0.id == act?.rubricId }) ?? store.state.rubrics.first
         let studentName = store.state.studentsDirectory.first(where: { $0.id == studentId })?.fullName ?? "Studente"
         let maxPts = rubric.map { store.calculateRubricMaxPoints($0) } ?? 10.0
@@ -1826,14 +1873,14 @@ public struct StudentRubricEvalSheet: View {
                 Spacer()
                 Button(store.t("cancelBtn")) { dismiss() }
                 Button(store.t("saveBtn")) {
-                    guard let cIdx = store.activeCourseIndex else { return }
+                    guard let (cIdx, lIdx, mIdx) = store.activeIndices() else { return }
                     store.recordUndoSnapshot()
                     let key = "\(studentId)_\(activityId)"
-                    store.state.courses[cIdx].rubricEvaluations[key] = RubricEvaluationRecord(selections: selections, notes: notes)
-                    if store.state.courses[cIdx].grades[studentId] == nil {
-                        store.state.courses[cIdx].grades[studentId] = [:]
+                    store.state.courses[cIdx].levels[lIdx].modules[mIdx].rubricEvaluations[key] = RubricEvaluationRecord(selections: selections, notes: notes)
+                    if store.state.courses[cIdx].levels[lIdx].modules[mIdx].grades[studentId] == nil {
+                        store.state.courses[cIdx].levels[lIdx].modules[mIdx].grades[studentId] = [:]
                     }
-                    store.state.courses[cIdx].grades[studentId]?[activityId] = scoreOutOf10
+                    store.state.courses[cIdx].levels[lIdx].modules[mIdx].grades[studentId]?[activityId] = scoreOutOf10
                     store.persist()
                     dismiss()
                 }
@@ -1843,7 +1890,8 @@ public struct StudentRubricEvalSheet: View {
         .padding(22)
         .frame(width: 760, height: 540)
         .onAppear {
-            if let c = store.activeCourse, let rec = c.rubricEvaluations["\(studentId)_\(activityId)"] {
+            if let (cIdx, lIdx, mIdx) = store.activeIndices(),
+               let rec = store.state.courses[cIdx].levels[lIdx].modules[mIdx].rubricEvaluations["\(studentId)_\(activityId)"] {
                 selections = rec.selections
                 notes = rec.notes
             }

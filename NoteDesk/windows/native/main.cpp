@@ -50,10 +50,10 @@
 #include "webview.h"
 
 #ifndef BUNDLED_APP_VERSION
-#define BUNDLED_APP_VERSION L"26.11.2-002"
+#define BUNDLED_APP_VERSION L"26.12-001"
 #endif
 #ifndef BUNDLED_BUILD_TYPE
-#define BUNDLED_BUILD_TYPE L"beta"
+#define BUNDLED_BUILD_TYPE L"stable"
 #endif
 
 static const wchar_t *APP_NAME = L"NoteDesk";

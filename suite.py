@@ -146,10 +146,12 @@ def build_win_setup(v):
     for k in ("hubdesk", "classdesk", "studydesk", "notedesk"):
         shutil.copyfile(found[k], os.path.join(work_dir, f"{k}.exe"))
 
-    nums = [int(x) for x in re.findall(r"\d+", v)]
-    while len(nums) < 4:
-        nums.append(0)
-    vt = ",".join(str(x) for x in nums[:4])
+    base, _, rev = str(v).partition("-")
+    bp = [int(x) for x in re.findall(r"\d+", base)]
+    while len(bp) < 3:
+        bp.append(0)
+    r = int(re.sub(r"\D", "", rev) or 0)
+    vt = f"{bp[0]},{bp[1]},{bp[2]},{r}"
     rc_content = f"""#include <winver.h>
 1 ICON "suite.ico"
 1 24 "suite.manifest"
@@ -300,7 +302,7 @@ exit 0
     dist_xml = os.path.join(work, "distribution.xml")
     open(dist_xml, "w", encoding="utf-8").write(f"""<?xml version="1.0" encoding="utf-8"?>
 <installer-gui-script minSpecVersion="2">
-  <title>ClassDesk Suite {v}</title>
+  <title>Classroom Tools {v}</title>
   <organization>com.guairajaramillo</organization>
   <license file="LICENSE"/>
   <options customize="always" require-scripts="false" hostArchitectures="arm64,x86_64"/>
@@ -356,6 +358,11 @@ def cmd_collect():
     check_names(v)
     build_suite_pkg(v)
     build_win_setup(v)
+    apk_dst = os.path.join(dist_dir(v), f"StudyDesk-{v}-Android.apk")
+    apk_src = next((p for p in (os.path.join(STUDYDESK, "dist", f"StudyDesk-{v}-Android.apk"), os.path.join(ROOT, "StudyDesk-Reader.apk")) if os.path.exists(p)), None)
+    if apk_src and os.path.abspath(apk_src) != os.path.abspath(apk_dst):
+        shutil.copyfile(apk_src, apk_dst)
+        print("android apk:", apk_dst)
     cmd_manifest()
     cmd_notes()
     cmd_status()
@@ -376,11 +383,12 @@ def changelog_section(path, v):
 
 def notes_text(v):
     channel_str = release_label(v)
-    parts = [f"# Classroom Tools v{v}{channel_str} - macOS (Apple Silicon) & Windows", "",
+    parts = [f"# Classroom Tools v{v}{channel_str} - macOS (Apple Silicon), Windows & Android", "",
              "**Classroom Tools**: Suite unificata che include ClassDesk, StudyDesk, NoteDesk e HubDesk.", "",
              "## Download e Installazione",
              f"- **macOS (Apple Silicon)**: [`Classroom-Tools-{v}-macOS-AppleSilicon.pkg`]({url(v, f'Classroom-Tools-{v}-macOS-AppleSilicon.pkg')})",
              f"- **Windows**: [`Classroom-Tools-{v}-Windows-Setup.exe`]({url(v, f'Classroom-Tools-{v}-Windows-Setup.exe')})",
+             f"- **Android (StudyDesk)**: [`StudyDesk-{v}-Android.apk`]({url(v, f'StudyDesk-{v}-Android.apk')})",
              "",
              "- **HubDesk** è sempre incluso per gestire aggiornamenti centralizzati e sincronizzazione tra dispositivi.",
              "- **ClassDesk**, **StudyDesk** e **NoteDesk** possono essere selezionati all'installazione o scaricati dall'Hub.",
@@ -425,8 +433,8 @@ def cmd_manifest(v=None, channel=None):
             "hubdesk": entry(f"Classroom-Tools-{v}-macOS-AppleSilicon.pkg", f"Classroom-Tools-{v}-Windows-Setup.exe"),
             "classdesk": entry(f"Classroom-Tools-{v}-macOS-AppleSilicon.pkg", f"Classroom-Tools-{v}-Windows-Setup.exe"),
             "studydesk": entry(f"Classroom-Tools-{v}-macOS-AppleSilicon.pkg", f"Classroom-Tools-{v}-Windows-Setup.exe"),
-            "notedesk": entry(f"NoteDesk-{v}-mac.zip", f"NoteDesk-{v}-win-x64.exe"),
-            "notesdesk": entry(f"NoteDesk-{v}-mac.zip", f"NoteDesk-{v}-win-x64.exe"),
+            "notedesk": entry(f"Classroom-Tools-{v}-macOS-AppleSilicon.pkg", f"Classroom-Tools-{v}-Windows-Setup.exe"),
+            "notesdesk": entry(f"Classroom-Tools-{v}-macOS-AppleSilicon.pkg", f"Classroom-Tools-{v}-Windows-Setup.exe"),
         }, "pkg": {"name": f"Classroom-Tools-{v}-macOS-AppleSilicon.pkg", "url": url(v, f"Classroom-Tools-{v}-macOS-AppleSilicon.pkg")}},
     }
     for p in (os.path.join(ROOT, "update-manifest.json"), os.path.join(CLASSDESK, "update-manifest.json")):
@@ -447,7 +455,7 @@ def cmd_publish(confirmed):
     v = suite_version()
     check_names(v)
     out = dist_dir(v)
-    files = [(n, os.path.join(out, n)) for n, _ in assets(v)]
+    files = [(n, next((s for s in srcs if os.path.exists(s)), srcs[0])) for n, srcs in assets(v)]
     missing = [n for n, p in files if not os.path.exists(p)]
     print(f"Release v{v} on {REPO} – upload order:")
     for n, p in files:

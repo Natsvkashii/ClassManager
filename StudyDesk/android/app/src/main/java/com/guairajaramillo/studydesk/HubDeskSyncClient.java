@@ -276,7 +276,7 @@ public class HubDeskSyncClient {
         hello.put("platform", "android");
         hello.put("secret", secret);
         hello.put("proto", PROTO_VERSION);
-        hello.put("version", "26.11.1-014");
+        hello.put("version", "26.12-001");
 
         w.println(hello.toString());
         String respLine = r.readLine();

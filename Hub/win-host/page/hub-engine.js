@@ -166,8 +166,13 @@ async function createEngine(opts = {}) {
   const heartbeatMs = opts.heartbeatMs || 5000, pingMs = opts.pingMs || 15000, reconnectMs = opts.reconnectMs || 10000, periodicMs = opts.periodicSyncMs || 60000;
   const ev = new Emitter();
 
-  const defaults = { syncEnabled: true, channel: 'unstable', autoBoard: true, syncCode: '' };
+  const defaults = { syncEnabled: true, channel: 'stable', autoBoard: true, syncCode: '' };
   let cfg = { ...defaults, ...((await fsx.readJSON('settings.json')) || {}) };
+  const buildBt = (typeof window !== 'undefined' && window.__hd_info && window.__hd_info.buildType) ? String(window.__hd_info.buildType).toLowerCase() : 'stable';
+  if (buildBt === 'stable' && !cfg.stableReset2612) {
+    cfg.channel = 'stable';
+    cfg.stableReset2612 = true;
+  }
   cfg.syncCode = String(cfg.syncCode || '').trim();
   if (!cfg.deviceId) cfg.deviceId = crypto.randomUUID();
   if (!cfg.deviceName) cfg.deviceName = opts.deviceName || 'Windows';

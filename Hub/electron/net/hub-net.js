@@ -114,7 +114,10 @@ function createEngine(opts = {}) {
 
   fs.mkdirSync(dir, { recursive: true });
   let cfg = loadSettings(dir);
-  const defaults = { syncEnabled: true, channel: 'unstable', autoBoard: true, syncCode: '' };
+  const defaults = { syncEnabled: true, channel: 'stable', autoBoard: true, syncCode: '' };
+  if (!cfg.stableReset2612) {
+    cfg = { ...cfg, channel: 'stable', stableReset2612: true };
+  }
   const saveCfg = (patch) => { cfg = { ...defaults, ...readJSON(P('settings.json')), ...cfg, ...patch }; writeJSON(P('settings.json'), cfg); };
   saveCfg({});
 

@@ -1684,21 +1684,36 @@ public struct GradesView: View {
         let course = store.state.courses[cIdx]
         let mod = course.levels[lIdx].modules[mIdx]
         let students = store.getModuleStudents(course: course, module: mod)
-        let activities = course.gradeConfig.activities
+        let cfg = store.effectiveGradeConfig(for: mod, in: course)
+        let activities = cfg.activities
         let evalAtt = store.isAttendanceEvaluationEnabled(course: course, module: mod)
         let attWeight = store.getAttendanceWeight(course: course, module: mod)
         let attMaxScore = store.getAttendanceMaxScore(course: course, module: mod)
+        let prevActivitiesMod = activities.isEmpty && !course.archived ? store.previousModuleWithActivities(in: course, excludingModuleId: mod.id) : nil
 
         return AnyView(
             VStack(alignment: .leading, spacing: 14) {
                 // Toolbar
                 HStack(spacing: 14) {
+                    if let prevMod = prevActivitiesMod {
+                        Button {
+                            store.importActivitiesFromPreviousModule(courseIndex: cIdx, levelIndex: lIdx, moduleIndex: mIdx)
+                        } label: {
+                            Label("Importa attività da \(prevMod.name) (senza voti)", systemImage: "square.and.arrow.down")
+                                .font(.caption.bold())
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(store.activeCoursePalette.color)
+                    }
                     Spacer()
                     Picker("", selection: Binding(
-                        get: { store.state.courses[cIdx].gradeConfig.calcMethod },
+                        get: { store.effectiveGradeConfig(for: store.state.courses[cIdx].levels[lIdx].modules[mIdx], in: store.state.courses[cIdx]).calcMethod },
                         set: { val in
                             store.recordUndoSnapshot()
-                            store.state.courses[cIdx].gradeConfig.calcMethod = val
+                            if store.state.courses[cIdx].levels[lIdx].modules[mIdx].gradeConfig == nil {
+                                store.state.courses[cIdx].levels[lIdx].modules[mIdx].gradeConfig = store.effectiveGradeConfig(for: store.state.courses[cIdx].levels[lIdx].modules[mIdx], in: store.state.courses[cIdx])
+                            }
+                            store.state.courses[cIdx].levels[lIdx].modules[mIdx].gradeConfig?.calcMethod = val
                             store.persist()
                         }
                     )) {
@@ -1710,9 +1725,12 @@ public struct GradesView: View {
                     HStack(spacing: 4) {
                         Text("Min:").font(.caption.bold())
                         TextField("6", value: Binding(
-                            get: { store.state.courses[cIdx].gradeConfig.minPass },
+                            get: { store.effectiveGradeConfig(for: store.state.courses[cIdx].levels[lIdx].modules[mIdx], in: store.state.courses[cIdx]).minPass },
                             set: { val in
-                                store.state.courses[cIdx].gradeConfig.minPass = min(100, max(1, val))
+                                if store.state.courses[cIdx].levels[lIdx].modules[mIdx].gradeConfig == nil {
+                                    store.state.courses[cIdx].levels[lIdx].modules[mIdx].gradeConfig = store.effectiveGradeConfig(for: store.state.courses[cIdx].levels[lIdx].modules[mIdx], in: store.state.courses[cIdx])
+                                }
+                                store.state.courses[cIdx].levels[lIdx].modules[mIdx].gradeConfig?.minPass = min(100, max(1, val))
                                 store.persist()
                             }
                         ), format: .number)
@@ -1725,7 +1743,10 @@ public struct GradesView: View {
                             get: { evalAtt },
                             set: { val in
                                 store.recordUndoSnapshot()
-                                store.state.courses[cIdx].gradeConfig.evaluateAttendance = val
+                                if store.state.courses[cIdx].levels[lIdx].modules[mIdx].gradeConfig == nil {
+                                    store.state.courses[cIdx].levels[lIdx].modules[mIdx].gradeConfig = store.effectiveGradeConfig(for: store.state.courses[cIdx].levels[lIdx].modules[mIdx], in: store.state.courses[cIdx])
+                                }
+                                store.state.courses[cIdx].levels[lIdx].modules[mIdx].gradeConfig?.evaluateAttendance = val
                                 store.state.courses[cIdx].levels[lIdx].modules[mIdx].evaluateAttendance = val
                                 store.persist()
                             }
@@ -1790,7 +1811,7 @@ public struct GradesView: View {
                                         let isAlt = sIdx % 2 == 1
                                         let avg = store.calculateStudentCourseAverage(course: course, studentId: st.id, module: mod)
                                         let allPresent = store.areAllStudentGradesPresent(course: course, studentId: st.id, module: mod)
-                                        let passed = allPresent && (avg ?? 0) >= course.gradeConfig.minPass
+                                        let passed = allPresent && (avg ?? 0) >= cfg.minPass
 
                                         HStack(spacing: 8) {
                                             if allPresent && avg != nil {
@@ -1885,7 +1906,10 @@ public struct GradesView: View {
                                                             set: { val in
                                                                 let clamped = min(100, max(0, val))
                                                                 store.recordUndoSnapshot()
-                                                                store.state.courses[cIdx].gradeConfig.attendanceWeight = clamped
+                                                                if store.state.courses[cIdx].levels[lIdx].modules[mIdx].gradeConfig == nil {
+                                                                    store.state.courses[cIdx].levels[lIdx].modules[mIdx].gradeConfig = store.effectiveGradeConfig(for: store.state.courses[cIdx].levels[lIdx].modules[mIdx], in: store.state.courses[cIdx])
+                                                                }
+                                                                store.state.courses[cIdx].levels[lIdx].modules[mIdx].gradeConfig?.attendanceWeight = clamped
                                                                 store.state.courses[cIdx].levels[lIdx].modules[mIdx].attendanceWeight = clamped
                                                                 store.persist()
                                                             }
@@ -1930,7 +1954,7 @@ public struct GradesView: View {
                                                 .buttonStyle(.plain)
 
                                                 HStack(spacing: 4) {
-                                                    if course.gradeConfig.calcMethod == "weighted" {
+                                                    if cfg.calcMethod == "weighted" {
                                                         Text("\(String(format: "%.0f", act.weight))%")
                                                             .font(.caption2.bold())
                                                             .foregroundStyle(store.activeCoursePalette.color)
@@ -1993,10 +2017,13 @@ public struct GradesView: View {
                                             ForEach(activities) { act in
                                                 GradeCellView(
                                                     courseIndex: cIdx,
+                                                    levelIndex: lIdx,
+                                                    moduleIndex: mIdx,
                                                     studentId: st.id,
                                                     activity: act,
                                                     activeSheet: $activeSheet
                                                 )
+                                                .id("\(mod.id)_\(st.id)_\(act.id)")
                                                 .disabled(course.archived)
                                                 .frame(width: 150, height: 48)
                                                 .background(
@@ -2022,9 +2049,9 @@ public struct GradesView: View {
                 // Outcome Legend
                 HStack(spacing: 16) {
                     Text(store.t("outcomeLegendTitle")).font(.caption2.bold()).foregroundStyle(.secondary)
-                    Label("\(store.t("passedBadge")) (≥ \(String(format: "%.1f", course.gradeConfig.minPass)))", systemImage: "checkmark.circle.fill")
+                    Label("\(store.t("passedBadge")) (≥ \(String(format: "%.1f", cfg.minPass)))", systemImage: "checkmark.circle.fill")
                         .foregroundStyle(.green)
-                    Label("\(store.t("recoverBadge")) (< \(String(format: "%.1f", course.gradeConfig.minPass)))", systemImage: "exclamationmark.triangle.fill")
+                    Label("\(store.t("recoverBadge")) (< \(String(format: "%.1f", cfg.minPass)))", systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(.red)
                     Label("\(store.t("pendingBadge")) (\(store.t("pendingEvalSub")))", systemImage: "minus.circle")
                         .foregroundStyle(.secondary)
@@ -2043,23 +2070,45 @@ public struct GradesView: View {
 private struct GradeCellView: View {
     @Environment(AppStore.self) private var store
     let courseIndex: Int
+    let levelIndex: Int
+    let moduleIndex: Int
     let studentId: String
     let activity: ActivityItem
     @Binding var activeSheet: ActiveModalSheet?
     @State private var textValue: String = ""
+    @FocusState private var isFocused: Bool
+    @State private var recordedUndoInSession: Bool = false
+
+    private var currentGrade: Double? {
+        store.state.courses[safe: courseIndex]?.levels[safe: levelIndex]?.modules[safe: moduleIndex]?.grades[studentId]?[activity.id]
+    }
 
     var body: some View {
-        let currentGrade = store.state.courses[safe: courseIndex]?.grades[studentId]?[activity.id]
-        let hasRubricEval = store.state.courses[safe: courseIndex]?.rubricEvaluations["\(studentId)_\(activity.id)"] != nil
+        let gradeVal = currentGrade
+        let hasRubricEval = store.state.courses[safe: courseIndex]?.levels[safe: levelIndex]?.modules[safe: moduleIndex]?.rubricEvaluations["\(studentId)_\(activity.id)"] != nil
 
         HStack(spacing: 6) {
             TextField("0-10", text: $textValue)
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 64)
                 .multilineTextAlignment(.center)
-                .onSubmit { commitGrade() }
-                .onChange(of: currentGrade) { _, newVal in
-                    textValue = newVal != nil ? String(format: "%.2f", newVal!) : ""
+                .focused($isFocused)
+                .onChange(of: textValue) { _, newVal in
+                    guard isFocused else { return }
+                    applyLiveGrade(newVal)
+                }
+                .onChange(of: isFocused) { _, focused in
+                    if focused {
+                        recordedUndoInSession = false
+                    } else {
+                        formatDisplayedGrade()
+                    }
+                }
+                .onSubmit { formatDisplayedGrade() }
+                .onChange(of: gradeVal) { _, newVal in
+                    if !isFocused {
+                        textValue = newVal != nil ? String(format: "%.2f", newVal!) : ""
+                    }
                 }
 
             if activity.useRubric {
@@ -2076,7 +2125,7 @@ private struct GradeCellView: View {
             }
         }
         .onAppear {
-            if let g = currentGrade {
+            if let g = gradeVal {
                 textValue = String(format: "%.2f", g)
             } else {
                 textValue = ""
@@ -2084,21 +2133,39 @@ private struct GradeCellView: View {
         }
     }
 
-    private func commitGrade() {
-        guard store.state.courses.indices.contains(courseIndex) else { return }
-        store.recordUndoSnapshot()
-        let clean = textValue.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
+    private func applyLiveGrade(_ raw: String) {
+        guard store.state.courses.indices.contains(courseIndex),
+              store.state.courses[courseIndex].levels.indices.contains(levelIndex),
+              store.state.courses[courseIndex].levels[levelIndex].modules.indices.contains(moduleIndex),
+              !store.state.courses[courseIndex].archived,
+              !store.isInspectingArchivedCourse else { return }
+
+        if !recordedUndoInSession {
+            store.recordUndoSnapshot()
+            recordedUndoInSession = true
+        }
+
+        let clean = raw.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
         if clean.isEmpty {
-            store.state.courses[courseIndex].grades[studentId]?.removeValue(forKey: activity.id)
+            store.state.courses[courseIndex].levels[levelIndex].modules[moduleIndex].grades[studentId]?.removeValue(forKey: activity.id)
+            store.persist()
         } else if let num = Double(clean) {
             let clamped = min(10.0, max(0.0, (num * 100).rounded() / 100))
-            if store.state.courses[courseIndex].grades[studentId] == nil {
-                store.state.courses[courseIndex].grades[studentId] = [:]
+            if store.state.courses[courseIndex].levels[levelIndex].modules[moduleIndex].grades[studentId] == nil {
+                store.state.courses[courseIndex].levels[levelIndex].modules[moduleIndex].grades[studentId] = [:]
             }
-            store.state.courses[courseIndex].grades[studentId]?[activity.id] = clamped
-            textValue = String(format: "%.2f", clamped)
+            store.state.courses[courseIndex].levels[levelIndex].modules[moduleIndex].grades[studentId]?[activity.id] = clamped
+            store.persist()
         }
-        store.persist()
+    }
+
+    private func formatDisplayedGrade() {
+        applyLiveGrade(textValue)
+        if let g = currentGrade {
+            textValue = String(format: "%.2f", g)
+        } else {
+            textValue = ""
+        }
     }
 }
 
@@ -2109,11 +2176,13 @@ public struct ActivitiesView: View {
     @Binding var activeSheet: ActiveModalSheet?
 
     public var body: some View {
-        guard let cIdx = store.activeCourseIndex else {
+        guard let (cIdx, lIdx, mIdx) = store.activeIndices() else {
             return AnyView(HomeView(activeSheet: $activeSheet))
         }
         let course = store.state.courses[cIdx]
-        let activities = course.gradeConfig.activities
+        let mod = course.levels[lIdx].modules[mIdx]
+        let cfg = store.effectiveGradeConfig(for: mod, in: course)
+        let activities = cfg.activities
 
         return AnyView(
             ScrollView {
@@ -2141,11 +2210,23 @@ public struct ActivitiesView: View {
                     .appCardStyle(cornerRadius: 12)
 
                     if activities.isEmpty {
-                        Text(store.t("noActivitiesPrompt"))
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, minHeight: 160)
-                            .appCardStyle(cornerRadius: 16)
+                        VStack(spacing: 12) {
+                            Text(store.t("noActivitiesPrompt"))
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                            if !course.archived, let prevMod = store.previousModuleWithActivities(in: course, excludingModuleId: mod.id) {
+                                Button {
+                                    store.importActivitiesFromPreviousModule(courseIndex: cIdx, levelIndex: lIdx, moduleIndex: mIdx)
+                                } label: {
+                                    Label("Importa attività da \(prevMod.name) (senza voti)", systemImage: "square.and.arrow.down")
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .tint(store.activeCoursePalette.color)
+                            }
+                        }
+                        .padding(24)
+                        .frame(maxWidth: .infinity, minHeight: 160)
+                        .appCardStyle(cornerRadius: 16)
                     } else {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 300, maximum: 420), spacing: 16)], spacing: 16) {
                             ForEach(activities) { act in
@@ -2170,7 +2251,7 @@ public struct ActivitiesView: View {
                                                 .background(Capsule().fill(Color.green.opacity(0.18)))
                                                 .foregroundStyle(.green)
                                             }
-                                            if course.gradeConfig.calcMethod == "weighted" {
+                                            if cfg.calcMethod == "weighted" {
                                                 Text("\(String(format: "%.0f", act.weight))%")
                                                     .font(.caption2.bold())
                                                     .padding(.horizontal, 8)
@@ -2359,13 +2440,15 @@ public struct RubricsAndCriteriaView: View {
                                 }
                             }
 
-                            // Associate Rubric with an Activity in Active Course
-                            if let cIdx = store.activeCourseIndex {
+                            // Associate Rubric with an Activity in Active Module
+                            if let (cIdx, lIdx, mIdx) = store.activeIndices() {
                                 let course = store.state.courses[cIdx]
+                                let mod = course.levels[lIdx].modules[mIdx]
+                                let modActivities = store.effectiveGradeConfig(for: mod, in: course).activities
                                 Divider()
                                 VStack(alignment: .leading, spacing: 8) {
                                     HStack {
-                                        Label("\(store.t("associateToActivityLabel")): \(course.name)", systemImage: "link.badge.plus")
+                                        Label("\(store.t("associateToActivityLabel")): \(course.name) • \(mod.name)", systemImage: "link.badge.plus")
                                             .font(.caption.bold())
                                             .foregroundStyle(pal.color)
                                         Spacer()
@@ -2378,23 +2461,26 @@ public struct RubricsAndCriteriaView: View {
                                         .buttonStyle(.bordered)
                                     }
 
-                                    if course.gradeConfig.activities.isEmpty {
+                                    if modActivities.isEmpty {
                                         Text(store.t("noActivitiesPrompt"))
                                             .font(.caption)
                                             .foregroundStyle(.secondary)
                                     } else {
                                         ScrollView(.horizontal, showsIndicators: false) {
                                             HStack(spacing: 8) {
-                                                ForEach(Array(course.gradeConfig.activities.enumerated()), id: \.element.id) { aIdx, act in
+                                                ForEach(Array(modActivities.enumerated()), id: \.element.id) { aIdx, act in
                                                     let isAssociated = act.useRubric && act.rubricId == rubric.id
                                                     Button {
                                                         store.recordUndoSnapshot()
+                                                        if store.state.courses[cIdx].levels[lIdx].modules[mIdx].gradeConfig == nil {
+                                                            store.state.courses[cIdx].levels[lIdx].modules[mIdx].gradeConfig = store.effectiveGradeConfig(for: mod, in: course)
+                                                        }
                                                         if isAssociated {
-                                                            store.state.courses[cIdx].gradeConfig.activities[aIdx].useRubric = false
-                                                            store.state.courses[cIdx].gradeConfig.activities[aIdx].rubricId = ""
+                                                            store.state.courses[cIdx].levels[lIdx].modules[mIdx].gradeConfig?.activities[aIdx].useRubric = false
+                                                            store.state.courses[cIdx].levels[lIdx].modules[mIdx].gradeConfig?.activities[aIdx].rubricId = ""
                                                         } else {
-                                                            store.state.courses[cIdx].gradeConfig.activities[aIdx].useRubric = true
-                                                            store.state.courses[cIdx].gradeConfig.activities[aIdx].rubricId = rubric.id
+                                                            store.state.courses[cIdx].levels[lIdx].modules[mIdx].gradeConfig?.activities[aIdx].useRubric = true
+                                                            store.state.courses[cIdx].levels[lIdx].modules[mIdx].gradeConfig?.activities[aIdx].rubricId = rubric.id
                                                         }
                                                         store.persist()
                                                     } label: {

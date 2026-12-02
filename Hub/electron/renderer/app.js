@@ -34,7 +34,7 @@
   function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add('hidden'), 4000); }
 
   function channelBadge(buildType) {
-    const defaultBt = (S.apps && S.apps.channel === 'stable') ? 'stable' : 'beta';
+    const defaultBt = (S.apps && S.apps.channel === 'stable') ? 'stable' : 'stable';
     const bt = (buildType || defaultBt).toLowerCase();
     if (bt === 'stable') return '<span class="channel-dot badge-s" title="Versione stabile (S)">S</span>';
     if (bt === 'beta') return '<span class="channel-dot badge-beta" title="Versione beta (β)">β</span>';
@@ -48,7 +48,7 @@
     const sb = $('#sbVersion'); if (sb) sb.innerHTML = S.app ? `${channelBadge(S.app.buildType)}HubDesk ${esc(S.app.version)}` : '';
     const t = PAGES.find((p) => p[0] === cur);
     $('#title').textContent = t[1];
-    $('#crumb').textContent = 'Suite ClassDesk';
+    $('#crumb').textContent = 'Classroom Tools';
   }
 
   // ------------------------------------------------------------ App page
@@ -172,7 +172,7 @@
   function closeModal() { $('#overlay').classList.add('hidden'); $('#overlay').innerHTML = ''; }
   function welcome() {
     const apps = S.apps.apps.filter((a) => a.id !== 'hubdesk');
-    modal(`<h2>Benvenuto in HubDesk</h2><p class="muted nomargin">HubDesk installa e aggiorna ClassDesk e StudyDesk e tiene allineati i dati dei tuoi computer.</p>
+    modal(`<h2>Benvenuto in HubDesk</h2><p class="muted nomargin">HubDesk installa e aggiorna ClassDesk, StudyDesk e NoteDesk e tiene allineati i dati dei tuoi computer.</p>
       ${apps.map((a) => `<label class="check"><input type="checkbox" data-w="${a.id}" ${a.installed ? 'disabled' : 'checked'}><img src="assets/${a.id}.png" alt=""><div><b>${esc(a.name)}</b><div class="small muted">${a.installed ? `${channelBadge(a.installed.buildType)} Già installata (${esc(a.installed.version)})` : esc(a.description)}</div></div></label>`).join('')}
       <div><b>Codice della suite</b><div class="small muted mb">Usa lo stesso codice su tutti i tuoi computer per sincronizzarli. Puoi anche farlo dopo.</div>
         <div class="row"><input class="input mono grow" id="wCode" placeholder="es. 7F3A-91BC" autocomplete="off" spellcheck="false"><button class="btn" data-act="w-gen">Genera</button></div></div>
